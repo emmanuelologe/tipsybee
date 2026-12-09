@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  /* TipsyBee Brand Tokens (TIPSYBEE_PID.md Section 4) */
+  --tb-yellow: #ffd43b;
+  --tb-blue: #3478f6;
+  --tb-orange: #ff8736;
+  --tb-cream: #fff9e9;
+  --tb-white: #ffffff;
+  --tb-navy: #172554;
+  --tb-mint: #69d6a5;
+  --tb-coral: #ff6b6b;
+  --tb-lavender: #a78bfa;
+
+  /* Semantic UI Tokens */
+  --background: #fff9e9;
+  --foreground: #172554;
+  --card: #ffffff;
+  --card-foreground: #172554;
+  --popover: #ffffff;
+  --popover-foreground: #172554;
+  --primary: #3478f6;
+  --primary-foreground: #ffffff;
+  --secondary: #ffd43b;
+  --secondary-foreground: #172554;
+  --accent: #ff8736;
+  --accent-foreground: #ffffff;
+  --muted: #f5edd6;
+  --muted-foreground: #475577;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #ffffff;
+  --success: #69d6a5;
+  --success-foreground: #172554;
+  --lavender: #a78bfa;
+  --border: #e8dec2;
+  --input: #e8dec2;
+  --ring: #3478f6;
+  --radius: 1rem;
+}
+
+@theme inline {
+  --color-tb-yellow: var(--tb-yellow);
+  --color-tb-blue: var(--tb-blue);
+  --color-tb-orange: var(--tb-orange);
+  --color-tb-cream: var(--tb-cream);
+  --color-tb-white: var(--tb-white);
+  --color-tb-navy: var(--tb-navy);
+  --color-tb-mint: var(--tb-mint);
+  --color-tb-coral: var(--tb-coral);
+  --color-tb-lavender: var(--tb-lavender);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-lavender: var(--lavender);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 6px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tb-card-shadow {
+  box-shadow:
+    0 6px 20px -6px rgba(23, 37, 84, 0.1),
+    0 2px 6px -2px rgba(23, 37, 84, 0.06);
+}
+
+.word-reveal-display {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 6vw, 5.25rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.05;
+  color: var(--tb-navy);
+}

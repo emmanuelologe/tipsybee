@@ -1,0 +1,388 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  CheckCircle2,
+  FlagOff,
+  Pause,
+  Play,
+  Save,
+  Sliders,
+  Users,
+  Volume2,
+} from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { getAvailableVoices } from "@/lib/pronunciation";
+import { useAdminController } from "./admin-context";
+
+export function AdminSettingsPanel() {
+  const { state, isSubmitting, submitAction } = useAdminController();
+
+  const [turnTimer, setTurnTimer] = useState<number>(
+    state.settings.turn_timer,
+  );
+  const [stealWindow, setStealWindow] = useState<number>(
+    state.settings.steal_window,
+  );
+  const [stealTimer, setStealTimer] = useState<number>(
+    state.settings.steal_timer,
+  );
+  const [speechRate, setSpeechRate] = useState<number>(
+    state.settings.speech_rate ?? 0.95,
+  );
+  const [voiceUri, setVoiceUri] = useState<string>(
+    state.settings.voice_uri ?? "",
+  );
+  const [voices, setVoices] = useState<
+    Array<{ voiceURI: string; name: string; lang: string }>
+  >([]);
+
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState<string>("");
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [savedBanner, setSavedBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncVoices = () => {
+      const list = getAvailableVoices().map((v) => ({
+        voiceURI: v.voiceURI,
+        name: v.name,
+        lang: v.lang,
+      }));
+      setVoices(list);
+    };
+
+    const initialTimer = setTimeout(syncVoices, 0);
+    if (
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      typeof window.speechSynthesis.addEventListener === "function"
+    ) {
+      window.speechSynthesis.addEventListener("voiceschanged", syncVoices);
+      return () => {
+        clearTimeout(initialTimer);
+        window.speechSynthesis.removeEventListener(
+          "voiceschanged",
+          syncVoices,
+        );
+      };
+    }
+
+    return () => clearTimeout(initialTimer);
+  }, []);
+
+  async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavedBanner(null);
+
+    const res = await submitAction({
+      action: "update_live_settings",
+      patch: {
+        turn_timer: turnTimer,
+        steal_window: stealWindow,
+        steal_timer: stealTimer,
+        speech_rate: speechRate,
+        voice_uri: voiceUri.trim() ? voiceUri.trim() : null,
+      },
+    });
+
+    if (res.ok) {
+      setSavedBanner("Timers and speech settings updated.");
+    }
+  }
+
+  async function handleSavePlayerRename(playerId: string) {
+    if (!nameDraft.trim()) return;
+    setSavedBanner(null);
+    const res = await submitAction({
+      action: "rename_player",
+      gamePlayerId: playerId,
+      displayName: nameDraft.trim(),
+    });
+    if (res.ok) {
+      setEditingPlayerId(null);
+      setNameDraft("");
+      setSavedBanner("Player display name updated.");
+    }
+  }
+
+  const isPaused = state.status === "paused";
+  const isFinished =
+    state.status === "completed" || state.status === "abandoned";
+
+  return (
+    <div className="space-y-4">
+      {savedBanner ? (
+        <div className="flex items-center gap-2 rounded-2xl border-2 border-tb-mint bg-tb-mint/20 p-3.5 text-sm font-bold text-tb-navy">
+          <CheckCircle2 className="size-5 shrink-0" />
+          <span>{savedBanner}</span>
+        </div>
+      ) : null}
+
+      {/* Timers & Speech Settings */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-xl">
+            <Sliders className="size-5 text-tb-blue" />
+            Timers &amp; Pronunciation
+          </CardTitle>
+          <CardDescription>
+            Adjust turn/steal durations and TV speech preferences live.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form onSubmit={(e) => void handleSaveSettings(e)} className="space-y-4">
+            <div className="grid grid-cols-3 gap-2.5">
+              <label className="space-y-1 text-xs font-bold text-tb-navy">
+                <span>Turn (s)</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={180}
+                  value={turnTimer}
+                  onChange={(e) => setTurnTimer(Number(e.target.value) || 45)}
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-2.5 text-center text-base font-bold text-tb-navy"
+                />
+              </label>
+
+              <label className="space-y-1 text-xs font-bold text-tb-navy">
+                <span>Window (s)</span>
+                <input
+                  type="number"
+                  min={3}
+                  max={60}
+                  value={stealWindow}
+                  onChange={(e) => setStealWindow(Number(e.target.value) || 10)}
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-2.5 text-center text-base font-bold text-tb-navy"
+                />
+              </label>
+
+              <label className="space-y-1 text-xs font-bold text-tb-navy">
+                <span>Steal (s)</span>
+                <input
+                  type="number"
+                  min={5}
+                  max={120}
+                  value={stealTimer}
+                  onChange={(e) => setStealTimer(Number(e.target.value) || 20)}
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-2.5 text-center text-base font-bold text-tb-navy"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-bold text-tb-navy">
+                <span className="flex items-center gap-1.5">
+                  <Volume2 className="size-4 text-tb-blue" />
+                  Speech Rate
+                </span>
+                <span>{speechRate.toFixed(2)}×</span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={speechRate}
+                onChange={(e) => setSpeechRate(Number(e.target.value))}
+                className="w-full accent-tb-blue"
+              />
+            </div>
+
+            <label className="block space-y-1.5 text-xs font-bold text-tb-navy">
+              <span>Preferred Speech Voice</span>
+              <select
+                value={voiceUri}
+                onChange={(e) => setVoiceUri(e.target.value)}
+                className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3 text-sm font-semibold text-tb-navy"
+              >
+                <option value="">Automatic Browser English Voice</option>
+                {voices.map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <Button
+              type="submit"
+              variant="default"
+              disabled={isSubmitting}
+              className="w-full"
+            >
+              <Save />
+              Save Settings
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Mid-Game Player Management */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-xl">
+            <Users className="size-5 text-tb-orange" />
+            Players ({state.players.length})
+          </CardTitle>
+          <CardDescription>
+            Turn order is locked, but you can rename players or mark a player
+            inactive/skip mid-game.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="space-y-2.5">
+          {state.players
+            .slice()
+            .sort((a, b) => a.playingOrder - b.playingOrder)
+            .map((player) => (
+              <div
+                key={player.id}
+                className="space-y-2 rounded-2xl border border-border bg-tb-cream/60 p-3"
+              >
+                {editingPlayerId === player.id ? (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3 text-sm font-bold text-tb-navy"
+                    />
+                    <Button
+                      variant="success"
+                      size="sm"
+                      disabled={isSubmitting}
+                      onClick={() => void handleSavePlayerRename(player.id)}
+                      className="min-h-11"
+                    >
+                      Save
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingPlayerId(null)}
+                      className="min-h-11"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="yellow">#{player.playingOrder}</Badge>
+                      <span className="font-display text-sm font-extrabold text-tb-navy">
+                        {player.displayName}
+                      </span>
+                      <Badge variant={player.isActive ? "mint" : "outline"}>
+                        {player.isActive ? "Active" : "Inactive"}
+                      </Badge>
+                    </div>
+
+                    <div className="flex gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          setEditingPlayerId(player.id);
+                          setNameDraft(player.displayName);
+                        }}
+                        className="min-h-11"
+                      >
+                        Rename
+                      </Button>
+
+                      <Button
+                        variant={player.isActive ? "outline" : "secondary"}
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() =>
+                          void submitAction({
+                            action: "toggle_player_active",
+                            gamePlayerId: player.id,
+                            isActive: !player.isActive,
+                          })
+                        }
+                        className="min-h-11"
+                      >
+                        {player.isActive ? "Mark Inactive" : "Reactivate"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+        </CardContent>
+      </Card>
+
+      {/* Game Lifecycle Controls */}
+      {!isFinished ? (
+        <Card className="border-2 border-tb-coral/30">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg">Game Lifecycle</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {state.status === "active" || state.status === "paused" ? (
+              <Button
+                variant={isPaused ? "success" : "secondary"}
+                disabled={isSubmitting}
+                onClick={() =>
+                  void submitAction({
+                    action: isPaused ? "resume_game" : "pause_game",
+                  })
+                }
+                className="w-full"
+              >
+                {isPaused ? <Play /> : <Pause />}
+                {isPaused ? "Resume Game" : "Pause Entire Game"}
+              </Button>
+            ) : null}
+
+            {confirmEnd ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                <Button
+                  variant="destructive"
+                  disabled={isSubmitting}
+                  onClick={() =>
+                    void submitAction({
+                      action: "end_game_early",
+                      finalStatus: "completed",
+                    })
+                  }
+                >
+                  Confirm End Game
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirmEnd(false)}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="destructive"
+                disabled={isSubmitting}
+                onClick={() => setConfirmEnd(true)}
+                className="w-full"
+              >
+                <FlagOff />
+                End Game Early
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
