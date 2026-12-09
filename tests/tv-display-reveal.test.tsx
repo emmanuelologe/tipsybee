@@ -74,12 +74,10 @@ function makePublicState(overrides: {
             turnStatus: "active",
             difficulty: "hard",
             category: "Music",
-            definition: "A percussion instrument made of wooden bars.",
             revealedHints: overrides.revealedHints ?? [],
             hintsUsed,
             isWordRevealed: revealed,
             spelling: overrides.spelling !== undefined ? overrides.spelling : revealed ? "Xylophone" : null,
-            exampleSentence: revealed ? "She played a solo on the xylophone." : null,
             pronunciationPayload: "zy-lo-fone",
             pronunciationCount: 2,
             answerResult: overrides.phase === "turn_judged" ? "correct" : null,
@@ -212,7 +210,8 @@ describe("TV display hidden-word DOM safety & 12 display states", () => {
       />,
     );
     expect(hintHtml).toContain("Starts with X");
-    expect(hintHtml).toContain("A percussion instrument made of wooden bars.");
+    expect(hintHtml).toContain("—");
+    expect(hintHtml).not.toContain("Definition");
     expect(hintHtml).toContain("Pronouncing word...");
 
     const stealHtml = renderToStaticMarkup(
@@ -245,7 +244,7 @@ describe("TV display hidden-word DOM safety & 12 display states", () => {
       />,
     );
     expect(revealHtml).toContain("Xylophone");
-    expect(revealHtml).toContain("She played a solo on the xylophone.");
+    expect(revealHtml).not.toContain("Definition");
   });
 
   it("renders round results, tie-breaker, final results podium, and pause banner", () => {

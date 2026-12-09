@@ -109,7 +109,7 @@ describe("Phase 4 HOST_PIN gating, single-use QR pairing, and admin API security
     const pack = await createWordPack({
       name: "Phase 4 Security Pack",
       description: "",
-      words: buildWords(6),
+      words: buildWords(10),
     });
     createdWordPackIds.push(pack.id);
 
@@ -151,7 +151,7 @@ describe("Phase 4 HOST_PIN gating, single-use QR pairing, and admin API security
         {
           wordPackId: pack.id,
           playerNames: ["Alpha", "Beta"],
-          settings: { rounds: 2 },
+          settings: { rounds: 5 },
         },
         hostCookieHeader,
       ),

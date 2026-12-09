@@ -36,6 +36,7 @@ export type AdminActionBody =
       reason: string;
     }
   | { action: "update_live_settings"; patch: UpdateLiveSettingsInput }
+  | { action: "update_rounds"; rounds: number }
   | { action: "append_words_from_pack"; wordPackId: string }
   | { action: "end_game_early"; finalStatus?: "completed" | "abandoned" };
 

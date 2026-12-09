@@ -46,15 +46,31 @@ export const scoringConfigSchema = z.object({
   hard: z.number().int().min(1).max(1000).default(30),
 });
 
+export const MIN_GAME_ROUNDS = 5;
+export const MAX_GAME_ROUNDS = 30;
+
 export const gameSettingsInputSchema = z.object({
-  rounds: z.number().int().min(1).max(30).default(10),
+  rounds: z
+    .number()
+    .int()
+    .min(MIN_GAME_ROUNDS, "Minimum 5 rounds required")
+    .max(MAX_GAME_ROUNDS)
+    .default(10),
   turn_timer: z.number().int().min(5).max(180).default(45),
   steal_window: z.number().int().min(3).max(60).default(10),
   steal_timer: z.number().int().min(5).max(120).default(20),
   difficulty_mode: difficultyModeSchema.default("mixed"),
   scoring_config: scoringConfigSchema.default({ easy: 10, medium: 20, hard: 30 }),
-  speech_rate: z.number().min(0.5).max(2.0).optional().default(0.95),
+  speech_rate: z.number().min(0.5).max(2.0).optional().default(0.9),
   voice_uri: z.string().trim().max(255).nullable().optional().default(null),
+});
+
+export const updateRoundsSchema = z.object({
+  rounds: z
+    .number()
+    .int()
+    .min(MIN_GAME_ROUNDS, "Minimum 5 rounds required")
+    .max(MAX_GAME_ROUNDS, "Maximum 30 rounds allowed"),
 });
 
 export const createGameSchema = z.object({

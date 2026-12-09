@@ -220,7 +220,7 @@ export function GameControlPanel() {
           <CardContent className="space-y-3 pt-4 text-sm">
             <div>
               <p className="text-xs font-bold uppercase text-muted-foreground">
-                Definition
+                Definition (read aloud anytime — does not count as a hint)
               </p>
               <p className="font-semibold text-tb-navy">{turn.definition}</p>
             </div>

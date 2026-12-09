@@ -124,24 +124,24 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     const pack = await createWordPack({
       name: "Integration Snapshot Pack",
       description: "Test pack",
-      words: buildSampleWords("Snap", 4, "easy"),
+      words: buildSampleWords("Snap", 10, "easy"),
     });
     createdWordPackIds.push(pack.id);
 
-    // 2 players * 3 rounds = 6 required > 4 available -> blocked
+    // 2 players * 6 rounds = 12 required > 10 available -> blocked
     await expect(
       createGame({
         wordPackId: pack.id,
         playerNames: ["Alice", "Bob"],
-        settings: { rounds: 3 },
+        settings: { rounds: 6 },
       }),
     ).rejects.toMatchObject({ code: "INSUFFICIENT_WORD_POOL" });
 
-    // 2 players * 2 rounds = 4 required -> succeeds
+    // 2 players * 5 rounds = 10 required -> succeeds with low buffer warning
     const created = await createGame({
       wordPackId: pack.id,
       playerNames: ["Alice", "Bob"],
-      settings: { rounds: 2, difficulty_mode: "easy" },
+      settings: { rounds: 5, difficulty_mode: "easy" },
     });
     createdGameIds.push(created.state.gameId);
     expect(created.lowBufferWarning).toBe(true);
@@ -160,7 +160,7 @@ describe("TipsyBee Neon + Game Engine integration", () => {
       .from(gameWords)
       .where(eq(gameWords.gameId, created.state.gameId));
 
-    expect(snapshotWords).toHaveLength(4);
+    expect(snapshotWords).toHaveLength(10);
     expect(snapshotWords.some((w) => w.spelling === "MutatedSpelling")).toBe(
       false,
     );
@@ -171,14 +171,14 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     const pack = await createWordPack({
       name: "Security Test Pack",
       description: "",
-      words: buildSampleWords("Sec", 6, "easy"),
+      words: buildSampleWords("Sec", 10, "easy"),
     });
     createdWordPackIds.push(pack.id);
 
     const created = await createGame({
       wordPackId: pack.id,
       playerNames: ["Host1", "Host2"],
-      settings: { rounds: 2 },
+      settings: { rounds: 5 },
     });
     createdGameIds.push(created.state.gameId);
 
@@ -208,14 +208,14 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     const pack = await createWordPack({
       name: "Reveal Gate Pack",
       description: "",
-      words: buildSampleWords("Gate", 8, "medium"),
+      words: buildSampleWords("Gate", 10, "medium"),
     });
     createdWordPackIds.push(pack.id);
 
     const created = await createGame({
       wordPackId: pack.id,
       playerNames: ["Maya", "Leo"],
-      settings: { rounds: 2, difficulty_mode: "medium" },
+      settings: { rounds: 5, difficulty_mode: "medium" },
     });
     createdGameIds.push(created.state.gameId);
 
@@ -287,14 +287,14 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     const pack = await createWordPack({
       name: "Steal Flow Pack",
       description: "",
-      words: buildSampleWords("Steal", 8, "hard"),
+      words: buildSampleWords("Steal", 10, "hard"),
     });
     createdWordPackIds.push(pack.id);
 
     const created = await createGame({
       wordPackId: pack.id,
       playerNames: ["Noah", "Zara"],
-      settings: { rounds: 2, difficulty_mode: "hard", steal_window: 10, steal_timer: 20 },
+      settings: { rounds: 5, difficulty_mode: "hard", steal_window: 10, steal_timer: 20 },
     });
     createdGameIds.push(created.state.gameId);
 
@@ -313,7 +313,7 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     state = await judgeTurn(state.gameId, state.stateVersion, "incorrect");
     expect(state.phase).toBe("steal_window");
     expect(state.currentTurn?.isWordRevealed).toBe(false);
-    expect(state.remainingWordsCount).toBe(7);
+    expect(state.remainingWordsCount).toBe(9);
 
     // Original player cannot volunteer to steal their own word.
     await expect(
@@ -329,7 +329,7 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     expect(state.phase).toBe("steal_active");
     expect(state.currentSteal?.originalTurnId).toBe(originalTurnId);
     expect(state.currentTurn?.spelling).toBe(originalSpelling);
-    expect(state.remainingWordsCount).toBe(7); // No new word drawn.
+    expect(state.remainingWordsCount).toBe(9); // No new word drawn.
 
     // Correct steal awards flat 50% of Hard (15 pts), word still hidden until revealWord.
     state = await judgeSteal(state.gameId, state.stateVersion, "correct");
@@ -354,14 +354,14 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     const pack = await createWordPack({
       name: "Pause Skip Undo Pack",
       description: "",
-      words: buildSampleWords("Psu", 10, "easy"),
+      words: buildSampleWords("Psu", 15, "easy"),
     });
     createdWordPackIds.push(pack.id);
 
     const created = await createGame({
       wordPackId: pack.id,
       playerNames: ["P1", "P2", "P3"],
-      settings: { rounds: 2, difficulty_mode: "easy", turn_timer: 45 },
+      settings: { rounds: 5, difficulty_mode: "easy", turn_timer: 45 },
     });
     createdGameIds.push(created.state.gameId);
 
@@ -382,7 +382,7 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     expect(state.phase).toBe("turn_ready");
     expect(state.currentTurn!.id).toBe(firstTurnId);
     expect(state.currentTurn!.spelling).toBe(firstSpelling);
-    expect(state.remainingWordsCount).toBe(9);
+    expect(state.remainingWordsCount).toBe(14);
 
     // Start timer, pause mid-turn, verify remainingTimeSeconds, then resume.
     const t0 = new Date("2026-12-08T12:00:00.000Z");
@@ -443,19 +443,26 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     const pack = await createWordPack({
       name: "Tie Breaker Pack",
       description: "",
-      words: buildSampleWords("Tie", 10, "easy"),
+      words: buildSampleWords("Tie", 12, "easy"),
     });
     createdWordPackIds.push(pack.id);
 
     const created = await createGame({
       wordPackId: pack.id,
       playerNames: ["TieA", "TieB"],
-      settings: { rounds: 1, difficulty_mode: "easy" },
+      settings: { rounds: 5, difficulty_mode: "easy" },
     });
     createdGameIds.push(created.state.gameId);
 
-    // Round 1: both TieA and TieB answer correctly (10 pts each).
+    // Start game and advance directly to final scheduled round (Round 5) to test tie-breaker detection cleanly.
     let state = await startGame(created.state.gameId, created.state.stateVersion);
+    const db = getDb();
+    await db
+      .update(games)
+      .set({ currentRound: 5 })
+      .where(eq(games.id, state.gameId));
+
+    // Round 5: both TieA and TieB answer correctly (10 pts each).
     state = await beginTurn(state.gameId, state.stateVersion);
     state = await judgeTurn(state.gameId, state.stateVersion, "correct");
     state = await revealWord(state.gameId, state.stateVersion);
@@ -472,14 +479,14 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     expect(state.tieBreaker.active).toBe(true);
     expect(state.tieBreaker.playerNames).toEqual(["TieA", "TieB"]);
 
-    // Start sudden death: TieA scores, TieB misses (no steal) -> TieA wins.
+    // Start sudden death (Round 6): TieA scores, TieB misses (no steal) -> TieA wins.
     state = await resolveTieBreaker(
       state.gameId,
       state.stateVersion,
       "sudden_death",
     );
     expect(state.phase).toBe("player_announcement");
-    expect(state.currentRound).toBe(2);
+    expect(state.currentRound).toBe(6);
 
     state = await beginTurn(state.gameId, state.stateVersion);
     state = await judgeTurn(state.gameId, state.stateVersion, "correct");
@@ -511,7 +518,6 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     expect(refreshedAdmin.phase).toBe("final_results");
 
     // Verify turns rows exist cleanly.
-    const db = getDb();
     const gameTurns = await db
       .select()
       .from(turns)

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 import { TipsyBeeLogo } from "@/components/branding/tipsybee-logo";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,13 @@ export function AdminShell({
     <div className="min-h-screen bg-tb-cream text-tb-navy">
       <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3">
-          <TipsyBeeLogo size="sm" />
+          <Link
+            href="/"
+            aria-label="TipsyBee Home"
+            className="inline-flex cursor-pointer items-center rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <TipsyBeeLogo size="sm" />
+          </Link>
           <Badge variant="blue">{title}</Badge>
         </div>
       </header>

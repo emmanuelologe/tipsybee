@@ -39,6 +39,7 @@ import {
   manualScoreAdjustmentSchema,
   renamePlayerSchema,
   updateLiveSettingsSchema,
+  updateRoundsSchema,
   type CreateGameInput,
   type UpdateLiveSettingsInput,
 } from "@/lib/validation/schemas";
@@ -48,6 +49,10 @@ import {
 } from "./difficulty";
 import { GameEngineError } from "./errors";
 import { loadGameSnapshot } from "./queries";
+import {
+  computeRemainingTurnsNeededForRounds,
+  computeRoundAdjustmentBounds,
+} from "./rounds";
 import { serializeAdminGameState, type AdminGameState } from "./serializer";
 
 async function lockGameAndCheckVersion(
@@ -2135,6 +2140,139 @@ export async function updateLiveGameSettings(
       .where(eq(games.id, gameId));
 
     await logGameEvent(tx, gameId, "settings_updated", parsed.data);
+
+    const snapshot = await loadGameSnapshot(tx, gameId);
+    return serializeAdminGameState(snapshot);
+  });
+}
+
+export async function updateGameRounds(
+  gameId: string,
+  expectedStateVersion: number,
+  newTotalRounds: number,
+): Promise<AdminGameState> {
+  const parsed = updateRoundsSchema.safeParse({ rounds: newTotalRounds });
+  if (!parsed.success) {
+    throw new GameEngineError(
+      "INVALID_OPERATION",
+      parsed.error.issues[0]?.message ?? "Invalid round count.",
+      400,
+    );
+  }
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const game = await lockGameAndCheckVersion(
+      tx,
+      gameId,
+      expectedStateVersion,
+      { allowPaused: true },
+    );
+
+    if (game.status === "completed" || game.status === "abandoned") {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        "Cannot change rounds after a game has ended.",
+        409,
+      );
+    }
+
+    if (
+      game.phase === "tie_breaker" ||
+      game.currentRound > game.settings.rounds
+    ) {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        "Cannot adjust round count during a tie-breaker.",
+        409,
+      );
+    }
+
+    const [activePlayers, availableWords, currentRoundTurns] = await Promise.all([
+      tx
+        .select({ id: gamePlayers.id })
+        .from(gamePlayers)
+        .where(
+          and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.isActive, true)),
+        ),
+      tx
+        .select({ id: gameWords.id })
+        .from(gameWords)
+        .where(
+          and(eq(gameWords.gameId, gameId), eq(gameWords.status, "available")),
+        ),
+      game.currentRound > 0
+        ? tx
+            .select({
+              playerId: turns.playerId,
+              turnStatus: turns.turnStatus,
+            })
+            .from(turns)
+            .where(
+              and(
+                eq(turns.gameId, gameId),
+                eq(turns.roundNumber, game.currentRound),
+              ),
+            )
+        : Promise.resolve([]),
+    ]);
+
+    const activeIds = new Set(activePlayers.map((p) => p.id));
+    const drawnInCurrentRoundCount = new Set(
+      currentRoundTurns
+        .filter((t) => t.turnStatus !== "skipped" && activeIds.has(t.playerId))
+        .map((t) => t.playerId),
+    ).size;
+
+    const bounds = computeRoundAdjustmentBounds({
+      currentRound: game.currentRound,
+      activePlayerCount: activePlayers.length,
+      drawnInCurrentRoundCount,
+      availableWordsCount: availableWords.length,
+    });
+
+    if (parsed.data.rounds < bounds.minAllowedRounds) {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        `Rounds cannot be reduced below ${bounds.minAllowedRounds} (minimum 5 and at least current round ${game.currentRound}).`,
+        400,
+      );
+    }
+
+    if (parsed.data.rounds > game.settings.rounds) {
+      const remainingTurnsNeeded = computeRemainingTurnsNeededForRounds({
+        currentRound: game.currentRound,
+        newTotalRounds: parsed.data.rounds,
+        activePlayerCount: activePlayers.length,
+        remainingCurrentRoundTurns: bounds.remainingCurrentRoundTurns,
+      });
+
+      if (availableWords.length < remainingTurnsNeeded) {
+        throw new GameEngineError(
+          "INSUFFICIENT_WORD_POOL",
+          `Not enough unused words for ${parsed.data.rounds} rounds (need ${remainingTurnsNeeded} remaining turns, only ${availableWords.length} words available). Maximum supported rounds: ${Math.max(bounds.minAllowedRounds, bounds.maxSupportedRounds)}.`,
+          400,
+        );
+      }
+    }
+
+    const updatedSettings: GameSettings = {
+      ...game.settings,
+      rounds: parsed.data.rounds,
+    };
+
+    await tx
+      .update(games)
+      .set({
+        settings: updatedSettings,
+        stateVersion: game.stateVersion + 1,
+      })
+      .where(eq(games.id, gameId));
+
+    await logGameEvent(tx, gameId, "rounds_updated", {
+      previousRounds: game.settings.rounds,
+      newRounds: parsed.data.rounds,
+    });
 
     const snapshot = await loadGameSnapshot(tx, gameId);
     return serializeAdminGameState(snapshot);

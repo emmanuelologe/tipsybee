@@ -25,6 +25,7 @@ import {
   startTurnTimer,
   togglePlayerActive,
   undoLastAction,
+  updateGameRounds,
   updateLiveGameSettings,
   type AdminGameState,
 } from "@/lib/game-engine";
@@ -42,6 +43,7 @@ import {
   tieBreakerDecisionSchema,
   togglePlayerActiveSchema,
   updateLiveSettingsSchema,
+  updateRoundsSchema,
 } from "@/lib/validation/schemas";
 
 export const dynamic = "force-dynamic";
@@ -148,6 +150,12 @@ const adminActionSchema = z.discriminatedUnion("action", [
     expectedStateVersion: expectedStateVersionSchema,
     patch: updateLiveSettingsSchema,
   }),
+  z
+    .object({
+      action: z.literal("update_rounds"),
+      expectedStateVersion: expectedStateVersionSchema,
+    })
+    .merge(updateRoundsSchema),
   z.object({
     action: z.literal("append_words_from_pack"),
     expectedStateVersion: expectedStateVersionSchema,
@@ -288,6 +296,14 @@ async function dispatchAdminAction(
           gameId,
           payload.expectedStateVersion,
           payload.patch,
+        ),
+      };
+    case "update_rounds":
+      return {
+        state: await updateGameRounds(
+          gameId,
+          payload.expectedStateVersion,
+          payload.rounds,
         ),
       };
     case "append_words_from_pack": {

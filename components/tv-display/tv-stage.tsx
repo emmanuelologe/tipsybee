@@ -108,15 +108,24 @@ function HiddenWordMetadataCard({
       </CardHeader>
 
       <CardContent className="space-y-5">
-        <div className="rounded-2xl border border-border bg-tb-cream p-6">
+        <div className="rounded-2xl border border-border bg-tb-cream px-6 py-8 text-center">
           <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
-            Definition
+            Current Word
           </p>
-          <p className="mt-2 font-display text-2xl font-bold leading-snug text-tb-navy sm:text-3xl">
-            {turn.definition}
-          </p>
+          <div
+            className="mx-auto mt-4 flex flex-col items-center gap-3"
+            aria-label="Word hidden"
+          >
+            <span className="font-display text-5xl font-extrabold leading-none tracking-widest text-tb-navy sm:text-6xl">
+              —
+            </span>
+            <span
+              className="h-2 w-40 rounded-full bg-tb-navy/20 sm:w-56"
+              aria-hidden="true"
+            />
+          </div>
           {subtitle ? (
-            <p className="mt-3 text-sm font-semibold text-muted-foreground">
+            <p className="mt-4 text-sm font-semibold text-muted-foreground">
               {subtitle}
             </p>
           ) : null}
@@ -540,7 +549,7 @@ export function TvStage({
             </span>
           </div>
 
-          <CardContent className="space-y-6 p-8 text-center sm:p-12">
+          <CardContent className="space-y-4 p-8 text-center sm:p-14">
             <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
               Correct Spelling
             </p>
@@ -548,17 +557,6 @@ export function TvStage({
             <h1 className="word-reveal-display break-words">
               {state.currentTurn.spelling}
             </h1>
-
-            <div className="mx-auto max-w-2xl space-y-3 rounded-2xl bg-tb-cream p-6">
-              <p className="text-lg font-semibold text-tb-navy sm:text-xl">
-                {state.currentTurn.definition}
-              </p>
-              {state.currentTurn.exampleSentence ? (
-                <p className="text-base italic text-muted-foreground">
-                  &ldquo;{state.currentTurn.exampleSentence}&rdquo;
-                </p>
-              ) : null}
-            </div>
           </CardContent>
         </Card>
       </div>

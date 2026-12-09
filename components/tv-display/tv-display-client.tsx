@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { CheckCircle2, Radio, Volume2, VolumeX, WifiOff } from "lucide-react";
 
 import { TipsyBeeLogo } from "@/components/branding/tipsybee-logo";
@@ -9,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { useRoomPolling } from "@/hooks/use-room-polling";
 import type { PublicGameState } from "@/lib/game-engine/serializer";
 import {
-  isSpeechSynthesisSupported,
-  speakWord,
+  isAnyAudioPlaybackSupported,
+  playPronunciation,
   stopSpeaking,
   unlockSpeechSynthesis,
 } from "@/lib/pronunciation";
@@ -55,7 +56,7 @@ export function TvDisplayClient({
 
   const ttsAvailable = useSyncExternalStore(
     emptySubscribe,
-    () => isSpeechSynthesisSupported(),
+    () => isAnyAudioPlaybackSupported(),
     () => false,
   );
 
@@ -76,7 +77,9 @@ export function TvDisplayClient({
     ) {
       const key = `${state.currentTurn.id}:${state.currentTurn.pronunciationCount}`;
       lastSpokenKeyRef.current = key;
-      speakWord(state.currentTurn.pronunciationPayload, {
+      void playPronunciation({
+        turnId: state.currentTurn.id,
+        ttsFallbackText: state.currentTurn.pronunciationPayload,
         rate: state.speechSettings.rate,
         voiceUri: state.speechSettings.voiceUri,
         onStart: () => setIsSpeaking(true),
@@ -106,7 +109,9 @@ export function TvDisplayClient({
     }
 
     lastSpokenKeyRef.current = key;
-    speakWord(state.currentTurn.pronunciationPayload, {
+    void playPronunciation({
+      turnId: state.currentTurn.id,
+      ttsFallbackText: state.currentTurn.pronunciationPayload,
       rate: state.speechSettings.rate,
       voiceUri: state.speechSettings.voiceUri,
       onStart: () => setIsSpeaking(true),
@@ -138,7 +143,13 @@ export function TvDisplayClient({
       <header className="border-b border-border bg-white/90 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-4">
-            <TipsyBeeLogo size="sm" />
+            <Link
+              href="/"
+              aria-label="TipsyBee Home"
+              className="inline-flex cursor-pointer items-center rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <TipsyBeeLogo size="sm" />
+            </Link>
             <Badge variant="yellow" className="text-sm">
               Room {state.roomCode}
             </Badge>

@@ -78,11 +78,11 @@ TipsyBee has two primary interfaces.
 Designed for a laptop connected to a television, visible to players and spectators.
 
 Displays:
-- TipsyBee branding.
-- One-time **"Enable Audio / Ready TV"** button in the lobby (unlocks browser SpeechSynthesis autoplay).
+- Clickable TipsyBee branding linking home (`/`).
+- One-time **"Enable Audio / Ready TV"** button in the lobby (unlocks audio autoplay).
 - Current round.
 - Current player.
-- Non-spoiling word metadata during active turns (difficulty badge, category, optional definition, pronunciation playback indicator, and any revealed hints).
+- Non-spoiling word metadata during active turns (difficulty badge, category, concealed long-dash indicator, pronunciation playback indicator, and any revealed hints — never definitions or example sentences).
 - **Revealed spelling** — strictly hidden until the administrator clicks **Reveal**.
 - Countdown timer (scheduled turn, volunteer window, and steal attempt).
 - Compact top-three leaderboard.
@@ -175,7 +175,7 @@ The administrator creates a game at `/setup` before players begin.
 
 | Setting | Default |
 | :--- | :--- |
-| Number of rounds | 10 |
+| Number of rounds | 10 (minimum 5, adjustable mid-game within pool limits) |
 | Scheduled turn timer | 45 seconds |
 | Steal volunteer window | 10 seconds |
 | Steal attempt timer | 20 seconds |
@@ -210,7 +210,7 @@ The administrator creates a game at `/setup` before players begin.
 
 ### 6.2 Scheduled Player Turn
 1. The TV announces the current player.
-2. The turn starts with the **word spelling hidden** (`is_word_revealed = false`). The TV displays non-spoiling info (difficulty, category, optional definition) while the admin phone displays the full word, spelling, definition, and hints.
+2. The turn starts with the **word spelling hidden** (`is_word_revealed = false`). The TV displays non-spoiling info (difficulty, category, concealed long-dash indicator `—`, pronunciation status) while the admin phone displays the full word, spelling, definition, example sentence (for host read-aloud without counting as a hint), and hints.
 3. The TV automatically pronounces the word.
 4. The administrator can replay the pronunciation at any time.
 5. The administrator presses **Start Timer**. The timer must never start automatically before the admin is ready.
@@ -354,14 +354,14 @@ When a game is created, selected words are copied into `game_words`. Editing or 
 
 ## 10. Pronunciation & Audio Architecture
 
-Use the browser `SpeechSynthesis` API on the TV display initially.
+Use human-recorded dictionary MP3 audio (`api.dictionaryapi.dev` via server-cached `/api/pronunciation`) first, with smart-ranked browser `SpeechSynthesis` as an automatic fallback.
 
 ### Requirements
 - **Autoplay unlock gate:** Because modern browsers block audio until a user interacts with the tab, the `/room/[code]` lobby must show a clear **"Click to Enable Audio"** button before gameplay begins.
-- **Polling-driven playback:** The `turns` table stores `pronunciation_count` (starting at `1` when a turn begins). Whenever the admin taps **Replay Pronunciation**, the server increments `pronunciation_count`. When the TV polls and detects a higher `pronunciation_count`, it triggers `speechSynthesis.speak()`.
-- **TTS privacy trade-off (Pragmatic Default):** To let the TV speak the word while keeping it hidden, the public room API sends `pronunciation_payload` (using `pronunciation_text || spelling`) strictly to the TTS engine and **never renders it in the visible DOM** until `is_word_revealed === true`.
-- **Voice & rate controls:** Allow the admin to adjust speech rate and select from available voices detected on the TV browser. Never hardcode a single OS-specific voice.
-- **Fallback:** If `SpeechSynthesis` is unavailable or fails, display a subtle audio-unavailable indicator on the TV and allow the admin to read the word aloud from their phone.
+- **Polling-driven playback:** The `turns` table stores `pronunciation_count` (starting at `1` when a turn begins). Whenever the admin taps **Replay Pronunciation**, the server increments `pronunciation_count`. When the TV polls and detects a higher `pronunciation_count`, it plays audio using a brief ~100ms lead-in buffer to avoid Bluetooth clipping.
+- **Dictionary-first audio + TTS privacy trade-off:** `/api/pronunciation?turnId=...` looks up the actual `spelling` on the server and returns only the MP3 URL without leaking `spelling` to the TV. If no MP3 exists or playback fails, the TV falls back to `SpeechSynthesis` using `pronunciation_payload` (`pronunciation_text || spelling`), never rendered in the visible DOM until `is_word_revealed === true`.
+- **Voice & rate controls:** Smart voice ranking prefers high-quality natural voices (`Google US English`, `Natural`, `Online`, `Enhanced`, `Samantha`, `Alex`, `Daniel`) over robotic system defaults at a default speech rate of `0.9`, while still allowing the admin to adjust rate and select any detected browser voice.
+- **Fallback:** If both MP3 playback and `SpeechSynthesis` are unavailable or fail, display a subtle audio-unavailable indicator on the TV and allow the admin to read the word aloud from their phone.
 
 ---
 
@@ -543,7 +543,7 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 - Create/manage reusable packs, CSV upload, paste import, preview, validation, duplicate detection, inline edit, and delete.
 
 ### Game Settings
-- View/edit timer durations, speech rate, voice selection, mark players inactive/active, pause/resume game, and end game early.
+- View/edit timer durations, adjust total round count mid-game (minimum `Math.max(5, currentRound)`, validated against remaining unused `game_words`), speech rate, voice selection, mark players inactive/active, pause/resume game, and end game early.
 
 ---
 
@@ -552,13 +552,13 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 Driven directly by `games.phase` and `turns.is_word_revealed`:
 1. **Welcome / Lobby** (with one-time "Enable Audio" button).
 2. **Player Announcement.**
-3. **Turn Ready** (word metadata shown, spelling hidden, audio plays).
+3. **Turn Ready** (difficulty/category/concealed long-dash indicator shown, spelling hidden, audio plays).
 4. **Active Countdown** (timer running, spelling hidden).
 5. **Hint Revealed** (Hint 1 / Hint 2 displayed, spelling hidden).
 6. **Turn Judged** (Correct celebration or Incorrect notice; spelling still hidden until Reveal).
 7. **Steal Opportunity** (10-second volunteer countdown, spelling hidden).
 8. **Steal Attempt** (selected stealer + steal timer, spelling hidden).
-9. **Answer Reveal** (triggered only when admin clicks **Reveal Word**; displays bold oversized spelling + definition).
+9. **Answer Reveal** (triggered only when admin clicks **Reveal Word**; displays bold oversized spelling only — never definitions or example sentences).
 10. **Round Results** (full round leaderboard).
 11. **Tie-Breaker** (sudden-death indicator if tied after final round).
 12. **Final Results** (podium and winner celebration).

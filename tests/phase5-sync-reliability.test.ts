@@ -100,7 +100,7 @@ async function setupClaimedRoom(prefix: string) {
   const pack = await createWordPack({
     name: `${prefix} Pack`,
     description: "",
-    words: buildWords(prefix, 8),
+    words: buildWords(prefix, 10),
   });
   createdWordPackIds.push(pack.id);
 
@@ -108,7 +108,7 @@ async function setupClaimedRoom(prefix: string) {
     wordPackId: pack.id,
     playerNames: ["Maya", "Leo"],
     settings: {
-      rounds: 2,
+      rounds: 5,
       difficulty_mode: "medium",
       turn_timer: 45,
       steal_window: 10,

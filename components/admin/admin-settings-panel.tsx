@@ -4,8 +4,11 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   FlagOff,
+  Minus,
   Pause,
   Play,
+  Plus,
+  Repeat,
   Save,
   Sliders,
   Users,
@@ -37,8 +40,9 @@ export function AdminSettingsPanel() {
     state.settings.steal_timer,
   );
   const [speechRate, setSpeechRate] = useState<number>(
-    state.settings.speech_rate ?? 0.95,
+    state.settings.speech_rate ?? 0.9,
   );
+  const [targetRounds, setTargetRounds] = useState<number>(state.totalRounds);
   const [voiceUri, setVoiceUri] = useState<string>(
     state.settings.voice_uri ?? "",
   );
@@ -118,6 +122,23 @@ export function AdminSettingsPanel() {
   const isPaused = state.status === "paused";
   const isFinished =
     state.status === "completed" || state.status === "abandoned";
+  const minAllowedRounds = Math.max(5, state.currentRound);
+  const canAdjustRounds =
+    !isFinished &&
+    state.phase !== "tie_breaker" &&
+    state.currentRound <= state.totalRounds;
+
+  async function handleSaveRounds(nextRounds: number) {
+    setSavedBanner(null);
+    const res = await submitAction({
+      action: "update_rounds",
+      rounds: nextRounds,
+    });
+    if (res.ok && res.state) {
+      setTargetRounds(res.state.totalRounds);
+      setSavedBanner(`Total rounds updated to ${res.state.totalRounds}.`);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -126,6 +147,79 @@ export function AdminSettingsPanel() {
           <CheckCircle2 className="size-5 shrink-0" />
           <span>{savedBanner}</span>
         </div>
+      ) : null}
+
+      {/* Mid-Game Round Count Adjustment */}
+      {canAdjustRounds ? (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-xl">
+              <Repeat className="size-5 text-tb-orange" />
+              Total Rounds
+            </CardTitle>
+            <CardDescription>
+              Currently Round {state.currentRound} of {state.totalRounds}.
+              Allowed range: {minAllowedRounds}–
+              {Math.max(minAllowedRounds, state.maxSupportedRounds)} rounds
+              (based on {state.remainingWordsCount} unused words).
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                disabled={isSubmitting || targetRounds <= minAllowedRounds}
+                onClick={() =>
+                  setTargetRounds((r) => Math.max(minAllowedRounds, r - 1))
+                }
+                aria-label="Decrease rounds"
+              >
+                <Minus />
+              </Button>
+
+              <input
+                type="number"
+                min={minAllowedRounds}
+                max={30}
+                value={targetRounds}
+                onChange={(e) =>
+                  setTargetRounds(Number(e.target.value) || minAllowedRounds)
+                }
+                aria-label="Total rounds"
+                className="h-12 min-w-0 flex-1 rounded-xl border border-border bg-tb-cream/60 px-3 text-center text-lg font-extrabold text-tb-navy"
+              />
+
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                disabled={isSubmitting || targetRounds >= 30}
+                onClick={() => setTargetRounds((r) => Math.min(30, r + 1))}
+                aria-label="Increase rounds"
+              >
+                <Plus />
+              </Button>
+            </div>
+
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={
+                isSubmitting ||
+                targetRounds === state.totalRounds ||
+                targetRounds < minAllowedRounds
+              }
+              onClick={() => void handleSaveRounds(targetRounds)}
+              className="w-full"
+            >
+              <Save />
+              Apply Total Rounds ({targetRounds})
+            </Button>
+          </CardContent>
+        </Card>
       ) : null}
 
       {/* Timers & Speech Settings */}

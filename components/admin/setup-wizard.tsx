@@ -525,13 +525,13 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
 
             <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1.5 text-sm font-bold text-tb-navy">
-                <span>Rounds</span>
+                <span>Rounds (min 5)</span>
                 <input
                   type="number"
-                  min={1}
+                  min={5}
                   max={30}
                   value={rounds}
-                  onChange={(e) => setRounds(Number(e.target.value) || 1)}
+                  onChange={(e) => setRounds(Number(e.target.value) || 5)}
                   className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy"
                 />
               </label>
@@ -639,7 +639,7 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
             variant="accent"
             size="lg"
             disabled={
-              submitting || !selectedPackId || !poolCheck.isValid
+              submitting || !selectedPackId || !poolCheck.isValid || rounds < 5
             }
             className="w-full sm:w-auto"
           >

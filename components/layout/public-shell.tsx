@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 
 import { TipsyBeeLogo } from "@/components/branding/tipsybee-logo";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +26,13 @@ export function PublicShell({
 
       <header className="border-b border-border/80 bg-white/80 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <TipsyBeeLogo size="md" showTagline />
+          <Link
+            href="/"
+            aria-label="TipsyBee Home"
+            className="inline-flex cursor-pointer items-center rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <TipsyBeeLogo size="md" showTagline />
+          </Link>
           <Badge variant="yellow" className="shrink-0">
             {headerBadge}
           </Badge>

@@ -124,7 +124,8 @@ describe("public TV payload sanitizer", () => {
 
     expect(publicState.currentTurn?.isWordRevealed).toBe(false);
     expect(publicState.currentTurn?.spelling).toBeNull();
-    expect(publicState.currentTurn?.exampleSentence).toBeNull();
+    expect("definition" in publicState.currentTurn!).toBe(false);
+    expect("exampleSentence" in publicState.currentTurn!).toBe(false);
     expect(publicState.currentTurn?.revealedHints).toEqual(["Starts with Ch"]);
     expect(publicState.currentTurn?.pronunciationPayload).toBe("kris-uh-lis");
     expect(publicState.fullLeaderboard).toBeNull();
@@ -133,9 +134,10 @@ describe("public TV payload sanitizer", () => {
     expect(serializedJson).not.toContain("SecretFutureWord");
     expect(serializedJson).not.toContain("Butterfly pupa");
     expect(serializedJson).not.toContain("Chrysalis");
+    expect(serializedJson).not.toContain("quiescent insect pupa");
   });
 
-  it("exposes spelling and exampleSentence once isWordRevealed is true", () => {
+  it("exposes spelling once isWordRevealed is true while omitting definition and exampleSentence from TV state", () => {
     const publicState = serializePublicGameState(
       buildSnapshot({
         isWordRevealed: true,
@@ -146,9 +148,8 @@ describe("public TV payload sanitizer", () => {
 
     expect(publicState.currentTurn?.isWordRevealed).toBe(true);
     expect(publicState.currentTurn?.spelling).toBe("Chrysalis");
-    expect(publicState.currentTurn?.exampleSentence).toBe(
-      "A butterfly emerged from the chrysalis.",
-    );
+    expect("definition" in publicState.currentTurn!).toBe(false);
+    expect("exampleSentence" in publicState.currentTurn!).toBe(false);
     expect(publicState.currentTurn?.revealedHints).toEqual([
       "Starts with Ch",
       "Butterfly pupa",

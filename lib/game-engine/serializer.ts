@@ -17,6 +17,7 @@ import type {
 } from "@/lib/db/schema";
 import { rankPlayers } from "@/lib/scoring";
 import { getRemainingTimeSeconds, isTimerExpired } from "@/lib/timer";
+import { computeRoundAdjustmentBounds } from "./rounds";
 
 export interface GameSnapshot {
   game: Game;
@@ -48,15 +49,12 @@ export interface PublicTurnState {
   turnStatus: TurnStatus;
   difficulty: Difficulty;
   category: string | null;
-  definition: string;
   revealedHints: string[];
   hintsUsed: number;
   isWordRevealed: boolean;
   /** Strictly null until isWordRevealed === true. */
   spelling: string | null;
-  /** Strictly null until isWordRevealed === true. */
-  exampleSentence: string | null;
-  /** Passed strictly for TV SpeechSynthesis playback; never rendered in DOM before reveal. */
+  /** Passed strictly for TV audio playback; never rendered in DOM before reveal. */
   pronunciationPayload: string;
   pronunciationCount: number;
   answerResult: AnswerResult | null;
@@ -146,6 +144,7 @@ export interface AdminGameState {
   stateVersion: number;
   currentRound: number;
   totalRounds: number;
+  maxSupportedRounds: number;
   currentPlayer: {
     id: string;
     displayName: string;
@@ -380,14 +379,10 @@ export function serializePublicGameState(
       turnStatus: currentTurn.turnStatus,
       difficulty: currentWord.difficulty,
       category: currentWord.category ?? null,
-      definition: currentWord.definition,
       revealedHints,
       hintsUsed: currentTurn.hintsUsed,
       isWordRevealed: currentTurn.isWordRevealed,
       spelling: currentTurn.isWordRevealed ? currentWord.spelling : null,
-      exampleSentence: currentTurn.isWordRevealed
-        ? (currentWord.exampleSentence ?? null)
-        : null,
       pronunciationPayload:
         currentWord.pronunciationText || currentWord.spelling,
       pronunciationCount: currentTurn.pronunciationCount,
@@ -442,7 +437,7 @@ export function serializePublicGameState(
       isExpired: expired,
     },
     speechSettings: {
-      rate: game.settings.speech_rate ?? 0.95,
+      rate: game.settings.speech_rate ?? 0.9,
       voiceUri: game.settings.voice_uri ?? null,
     },
     topThreeLeaderboard: leaderboard.slice(0, 3),
@@ -536,6 +531,26 @@ export function serializeAdminGameState(
       totalScore: p.totalScore,
     }));
 
+  const activePlayers = players.filter((p) => p.isActive);
+  const activePlayerIdsSet = new Set(activePlayers.map((p) => p.id));
+  const drawnInCurrentRoundCount = new Set(
+    turns
+      .filter(
+        (t) =>
+          t.roundNumber === game.currentRound &&
+          t.turnStatus !== "skipped" &&
+          activePlayerIdsSet.has(t.playerId),
+      )
+      .map((t) => t.playerId),
+  ).size;
+
+  const { maxSupportedRounds } = computeRoundAdjustmentBounds({
+    currentRound: game.currentRound,
+    activePlayerCount: activePlayers.length,
+    drawnInCurrentRoundCount,
+    availableWordsCount: availableWords.length,
+  });
+
   const tieIds = game.settings.tie_breaker_player_ids ?? [];
   const tieNames = tieIds
     .map((id) => playersById.get(id)?.displayNameSnapshot)
@@ -549,6 +564,7 @@ export function serializeAdminGameState(
     stateVersion: game.stateVersion,
     currentRound: game.currentRound,
     totalRounds: game.settings.rounds,
+    maxSupportedRounds,
     currentPlayer: currentPlayer
       ? {
           id: currentPlayer.id,
