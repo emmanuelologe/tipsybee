@@ -21,9 +21,9 @@ export function AdminShell({
   className,
 }: AdminShellProps) {
   return (
-    <div className="min-h-screen bg-tb-cream text-tb-navy">
+    <div className="min-h-screen overflow-x-hidden bg-tb-cream text-tb-navy">
       <header className="sticky top-0 z-30 border-b border-border bg-white/95 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-lg items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex min-w-0 max-w-lg items-center justify-between gap-3 px-4 py-3">
           <Link
             href="/"
             aria-label="TipsyBee Home"
@@ -31,7 +31,9 @@ export function AdminShell({
           >
             <TipsyBeeLogo size="sm" />
           </Link>
-          <Badge variant="blue">{title}</Badge>
+          <Badge variant="blue" className="shrink-0">
+            {title}
+          </Badge>
         </div>
       </header>
 

@@ -1,6 +1,7 @@
 import type {
   AnswerResult,
   Difficulty,
+  DrinkEvent,
   Game,
   GameEvent,
   GamePhase,
@@ -17,6 +18,17 @@ import type {
 } from "@/lib/db/schema";
 import { rankPlayers } from "@/lib/scoring";
 import { getRemainingTimeSeconds, isTimerExpired } from "@/lib/timer";
+import {
+  formatDrinkAmount,
+  getFailedStealDrinks,
+  getSuccessfulStealAssignDrinks,
+  getTurnMissDrinks,
+  normalizeTipsyMode,
+  parseDbDrinkDecimal,
+  type TipsyModeConfig,
+  type TipsyModeType,
+} from "@/lib/tipsy";
+import { maskSpellingInSentence } from "./masking";
 import { computeRoundAdjustmentBounds } from "./rounds";
 
 export interface GameSnapshot {
@@ -26,6 +38,7 @@ export interface GameSnapshot {
   turns: Turn[];
   steals: StealAttempt[];
   scoreEvents: ScoreEvent[];
+  drinkEvents?: DrinkEvent[];
   latestUndoableEvent?: GameEvent | null;
 }
 
@@ -35,6 +48,7 @@ export interface PlayerLeaderboardEntry {
   playingOrder: number;
   isActive: boolean;
   totalScore: number;
+  drinksAssigned: number;
   rank: number;
   correctCount: number;
   incorrectCount: number;
@@ -49,6 +63,9 @@ export interface PublicTurnState {
   turnStatus: TurnStatus;
   difficulty: Difficulty;
   category: string | null;
+  definition: string;
+  /** Masked with ______ while isWordRevealed === false; unmasked after reveal. */
+  exampleSentence: string | null;
   revealedHints: string[];
   hintsUsed: number;
   isWordRevealed: boolean;
@@ -71,6 +88,26 @@ export interface PublicStealState {
   pointsAwarded: number;
   timerStartedAt: string | null;
   timerEndsAt: string | null;
+  drinkAssignedToPlayerId: string | null;
+  drinkAssignedToPlayerName: string | null;
+  drinkAssignmentSkipped: boolean;
+}
+
+export type ActiveDrinkCalloutKind =
+  | "turn_miss"
+  | "steal_failed"
+  | "steal_assign_pending"
+  | "steal_assigned";
+
+export interface ActiveDrinkCallout {
+  kind: ActiveDrinkCalloutKind;
+  headline: string;
+  actorPlayerName: string;
+  targetPlayerId: string | null;
+  targetPlayerName: string | null;
+  amount: number;
+  mode: TipsyModeType;
+  formattedAmount: string;
 }
 
 export interface PublicLobbyPlayer {
@@ -107,6 +144,8 @@ export interface PublicGameState {
     rate: number;
     voiceUri: string | null;
   };
+  tipsyMode: TipsyModeConfig;
+  activeDrinkCallout: ActiveDrinkCallout | null;
   topThreeLeaderboard: PlayerLeaderboardEntry[];
   fullLeaderboard: PlayerLeaderboardEntry[] | null;
   tieBreaker: {
@@ -173,6 +212,8 @@ export interface AdminGameState {
   };
   canUndo: boolean;
   settings: GameSettings;
+  tipsyMode: TipsyModeConfig;
+  activeDrinkCallout: ActiveDrinkCallout | null;
   players: PlayerLeaderboardEntry[];
   tieBreaker: {
     active: boolean;
@@ -237,6 +278,7 @@ export function buildLeaderboard(
       playingOrder: player.playingOrder,
       isActive: player.isActive,
       totalScore: player.totalScore,
+      drinksAssigned: parseDbDrinkDecimal(player.drinksAssigned),
       rank: player.rank,
       correctCount,
       incorrectCount,
@@ -276,6 +318,9 @@ function serializeStealState(
   const volunteer = steal.volunteerPlayerId
     ? playersById.get(steal.volunteerPlayerId)
     : undefined;
+  const drinkTarget = steal.drinkAssignedToPlayerId
+    ? playersById.get(steal.drinkAssignedToPlayerId)
+    : undefined;
 
   return {
     id: steal.id,
@@ -289,7 +334,131 @@ function serializeStealState(
       ? steal.timerStartedAt.toISOString()
       : null,
     timerEndsAt: steal.timerEndsAt ? steal.timerEndsAt.toISOString() : null,
+    drinkAssignedToPlayerId: steal.drinkAssignedToPlayerId ?? null,
+    drinkAssignedToPlayerName: drinkTarget?.displayNameSnapshot ?? null,
+    drinkAssignmentSkipped: Boolean(steal.drinkAssignmentSkipped),
   };
+}
+
+function buildActiveDrinkCallout(params: {
+  phase: GamePhase;
+  currentTurn: Turn | undefined;
+  currentWord: GameWord | undefined;
+  currentPlayer: GamePlayer | undefined;
+  currentSteal: StealAttempt | undefined;
+  playersById: Map<string, GamePlayer>;
+  tipsyMode: TipsyModeConfig;
+}): ActiveDrinkCallout | null {
+  const {
+    phase,
+    currentTurn,
+    currentWord,
+    currentPlayer,
+    currentSteal,
+    playersById,
+    tipsyMode,
+  } = params;
+
+  if (tipsyMode.mode === "off") {
+    return null;
+  }
+
+  if (
+    phase === "turn_judged" &&
+    currentTurn &&
+    currentWord &&
+    currentPlayer &&
+    (currentTurn.answerResult === "incorrect" ||
+      currentTurn.answerResult === "timeout")
+  ) {
+    const amount = getTurnMissDrinks(currentWord.difficulty, tipsyMode);
+    if (amount <= 0) {
+      return null;
+    }
+    const formattedAmount = formatDrinkAmount(amount, tipsyMode.mode);
+    const actorName = currentPlayer.displayNameSnapshot;
+    const prefix =
+      currentTurn.answerResult === "timeout" ? "TIME'S UP!" : "WRONG!";
+    return {
+      kind: "turn_miss",
+      headline: `${prefix} ${actorName} — Take ${formattedAmount}`,
+      actorPlayerName: actorName,
+      targetPlayerId: currentPlayer.id,
+      targetPlayerName: actorName,
+      amount,
+      mode: tipsyMode.mode,
+      formattedAmount,
+    };
+  }
+
+  if (
+    phase === "steal_judged" &&
+    currentSteal &&
+    currentSteal.status === "completed" &&
+    currentSteal.volunteerPlayerId
+  ) {
+    const stealer = playersById.get(currentSteal.volunteerPlayerId);
+    const stealerName = stealer?.displayNameSnapshot ?? "Stealer";
+
+    if (
+      currentSteal.result === "incorrect" ||
+      currentSteal.result === "timeout"
+    ) {
+      const amount = getFailedStealDrinks(tipsyMode);
+      if (amount <= 0) {
+        return null;
+      }
+      const formattedAmount = formatDrinkAmount(amount, tipsyMode.mode);
+      return {
+        kind: "steal_failed",
+        headline: `FAILED STEAL! ${stealerName} — Take ${formattedAmount}`,
+        actorPlayerName: stealerName,
+        targetPlayerId: currentSteal.volunteerPlayerId,
+        targetPlayerName: stealerName,
+        amount,
+        mode: tipsyMode.mode,
+        formattedAmount,
+      };
+    }
+
+    if (currentSteal.result === "correct") {
+      const amount = getSuccessfulStealAssignDrinks(tipsyMode);
+      if (amount <= 0) {
+        return null;
+      }
+      const formattedAmount = formatDrinkAmount(amount, tipsyMode.mode);
+
+      if (currentSteal.drinkAssignedToPlayerId) {
+        const target = playersById.get(currentSteal.drinkAssignedToPlayerId);
+        const targetName = target?.displayNameSnapshot ?? "Player";
+        return {
+          kind: "steal_assigned",
+          headline: `${targetName} — Take ${formattedAmount}!`,
+          actorPlayerName: stealerName,
+          targetPlayerId: currentSteal.drinkAssignedToPlayerId,
+          targetPlayerName: targetName,
+          amount,
+          mode: tipsyMode.mode,
+          formattedAmount,
+        };
+      }
+
+      if (!currentSteal.drinkAssignmentSkipped) {
+        return {
+          kind: "steal_assign_pending",
+          headline: `STOLEN! ${stealerName} — Pick someone to take ${formattedAmount}!`,
+          actorPlayerName: stealerName,
+          targetPlayerId: null,
+          targetPlayerName: null,
+          amount,
+          mode: tipsyMode.mode,
+          formattedAmount,
+        };
+      }
+    }
+  }
+
+  return null;
 }
 
 function canUndoSnapshot(snapshot: GameSnapshot): boolean {
@@ -325,8 +494,8 @@ function canUndoSnapshot(snapshot: GameSnapshot): boolean {
 
 /**
  * Serializes a game snapshot for the public TV display.
- * Guarantees that `spelling` and `exampleSentence` remain strictly `null`
- * until `isWordRevealed === true`, and omits unrevealed hints, upcoming words,
+ * Guarantees that `spelling` remains strictly `null` until `isWordRevealed === true`,
+ * server-masks `exampleSentence` while hidden, and omits unrevealed hints, upcoming words,
  * and admin secrets.
  */
 export function serializePublicGameState(
@@ -336,6 +505,7 @@ export function serializePublicGameState(
   const { game, players, words, turns, steals, scoreEvents } = snapshot;
   const playersById = new Map(players.map((p) => [p.id, p]));
   const wordsById = new Map(words.map((w) => [w.id, w]));
+  const tipsyMode = normalizeTipsyMode(game.settings.tipsy_mode);
 
   const currentPlayer = game.currentPlayerId
     ? playersById.get(game.currentPlayerId)
@@ -373,12 +543,19 @@ export function serializePublicGameState(
       revealedHints.push(currentWord.hintTwo);
     }
 
+    const rawExample = currentWord.exampleSentence ?? null;
+    const safeExample = currentTurn.isWordRevealed
+      ? rawExample
+      : maskSpellingInSentence(rawExample, currentWord.spelling);
+
     publicTurn = {
       id: currentTurn.id,
       roundNumber: currentTurn.roundNumber,
       turnStatus: currentTurn.turnStatus,
       difficulty: currentWord.difficulty,
       category: currentWord.category ?? null,
+      definition: currentWord.definition,
+      exampleSentence: safeExample,
       revealedHints,
       hintsUsed: currentTurn.hintsUsed,
       isWordRevealed: currentTurn.isWordRevealed,
@@ -390,6 +567,16 @@ export function serializePublicGameState(
       pointsAwarded: currentTurn.pointsAwarded,
     };
   }
+
+  const activeDrinkCallout = buildActiveDrinkCallout({
+    phase: game.phase,
+    currentTurn,
+    currentWord,
+    currentPlayer,
+    currentSteal,
+    playersById,
+    tipsyMode,
+  });
 
   const leaderboard = buildLeaderboard(players, turns, steals, scoreEvents);
   const showFullLeaderboard =
@@ -440,6 +627,8 @@ export function serializePublicGameState(
       rate: game.settings.speech_rate ?? 0.9,
       voiceUri: game.settings.voice_uri ?? null,
     },
+    tipsyMode,
+    activeDrinkCallout,
     topThreeLeaderboard: leaderboard.slice(0, 3),
     fullLeaderboard: showFullLeaderboard ? leaderboard : null,
     tieBreaker: {
@@ -463,6 +652,7 @@ export function serializeAdminGameState(
   const { game, players, words, turns, steals, scoreEvents } = snapshot;
   const playersById = new Map(players.map((p) => [p.id, p]));
   const wordsById = new Map(words.map((w) => [w.id, w]));
+  const tipsyMode = normalizeTipsyMode(game.settings.tipsy_mode);
 
   const currentPlayer = game.currentPlayerId
     ? playersById.get(game.currentPlayerId)
@@ -556,6 +746,16 @@ export function serializeAdminGameState(
     .map((id) => playersById.get(id)?.displayNameSnapshot)
     .filter((name): name is string => Boolean(name));
 
+  const activeDrinkCallout = buildActiveDrinkCallout({
+    phase: game.phase,
+    currentTurn,
+    currentWord,
+    currentPlayer,
+    currentSteal,
+    playersById,
+    tipsyMode,
+  });
+
   return {
     gameId: game.id,
     roomCode: game.roomCode,
@@ -611,6 +811,8 @@ export function serializeAdminGameState(
     },
     canUndo: canUndoSnapshot(snapshot),
     settings: game.settings,
+    tipsyMode,
+    activeDrinkCallout,
     players: leaderboard,
     tieBreaker: {
       active:

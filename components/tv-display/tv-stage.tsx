@@ -11,6 +11,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Wine,
   Zap,
 } from "lucide-react";
 
@@ -19,6 +20,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Difficulty } from "@/lib/db/schema";
 import type {
+  ActiveDrinkCallout,
   PublicGameState,
   PublicTurnState,
 } from "@/lib/game-engine/serializer";
@@ -70,6 +72,74 @@ function RevealedHintsPanel({ turn }: { turn: PublicTurnState }) {
   );
 }
 
+function DrinkCalloutBanner({
+  callout,
+}: {
+  callout: ActiveDrinkCallout | null;
+}) {
+  if (!callout) {
+    return null;
+  }
+
+  const isPendingAssign = callout.kind === "steal_assign_pending";
+  const isAssigned = callout.kind === "steal_assigned";
+
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-tb-navy px-6 py-4 text-center shadow-sm",
+        isPendingAssign
+          ? "bg-tb-yellow text-tb-navy"
+          : isAssigned
+            ? "bg-tb-orange text-white"
+            : "bg-tb-navy text-white",
+      )}
+    >
+      <Wine
+        className={cn(
+          "size-7 shrink-0",
+          isPendingAssign ? "text-tb-coral" : "text-tb-yellow",
+        )}
+      />
+      <span className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
+        {callout.headline}
+      </span>
+    </div>
+  );
+}
+
+function DefinitionAndExampleBlock({
+  definition,
+  exampleSentence,
+}: {
+  definition: string;
+  exampleSentence: string | null;
+}) {
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-tb-cream/85 p-5 text-left">
+      <div>
+        <p className="text-xs font-extrabold uppercase tracking-wider text-tb-blue">
+          Definition
+        </p>
+        <p className="mt-1 font-display text-xl font-bold leading-snug text-tb-navy sm:text-2xl">
+          {definition}
+        </p>
+      </div>
+
+      {exampleSentence ? (
+        <div className="border-t border-border/80 pt-3">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+            Example Sentence
+          </p>
+          <p className="mt-1 text-lg font-medium italic leading-snug text-tb-navy/90 sm:text-xl">
+            &ldquo;{exampleSentence}&rdquo;
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function HiddenWordMetadataCard({
   turn,
   audioUnlocked,
@@ -108,12 +178,12 @@ function HiddenWordMetadataCard({
       </CardHeader>
 
       <CardContent className="space-y-5">
-        <div className="rounded-2xl border border-border bg-tb-cream px-6 py-8 text-center">
+        <div className="rounded-2xl border border-border bg-tb-cream px-6 py-7 text-center">
           <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
             Current Word
           </p>
           <div
-            className="mx-auto mt-4 flex flex-col items-center gap-3"
+            className="mx-auto mt-3 flex flex-col items-center gap-2.5"
             aria-label="Word hidden"
           >
             <span className="font-display text-5xl font-extrabold leading-none tracking-widest text-tb-navy sm:text-6xl">
@@ -130,6 +200,11 @@ function HiddenWordMetadataCard({
             </p>
           ) : null}
         </div>
+
+        <DefinitionAndExampleBlock
+          definition={turn.definition}
+          exampleSentence={turn.exampleSentence}
+        />
 
         <RevealedHintsPanel turn={turn} />
 
@@ -241,12 +316,14 @@ export function TvStage({
                     {state.lobbyPlayers.map((player) => (
                       <div
                         key={player.id}
-                        className="flex items-center justify-between rounded-xl border border-border bg-tb-cream/70 px-4 py-2.5"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-tb-cream/70 px-4 py-2.5"
                       >
-                        <span className="font-display text-base font-bold text-tb-navy">
+                        <span className="min-w-0 truncate font-display text-base font-bold text-tb-navy">
                           {player.playingOrder}. {player.displayName}
                         </span>
-                        <Badge variant="mint">Ready</Badge>
+                        <Badge variant="mint" className="shrink-0">
+                          Ready
+                        </Badge>
                       </div>
                     ))}
                   </div>
@@ -272,7 +349,7 @@ export function TvStage({
               {roundLabel} • Up Next
             </Badge>
 
-            <h1 className="font-display text-5xl font-extrabold tracking-tight text-tb-navy sm:text-7xl">
+            <h1 className="break-words font-display text-5xl font-extrabold tracking-tight text-tb-navy sm:text-7xl">
               {state.currentPlayer?.displayName ?? "Next Player"}
             </h1>
 
@@ -297,13 +374,15 @@ export function TvStage({
         {pauseBanner}
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-tb-navy bg-tb-yellow px-6 py-4">
-          <div className="flex items-center gap-3">
-            <Badge variant="default">{roundLabel}</Badge>
-            <span className="font-display text-2xl font-extrabold text-tb-navy sm:text-3xl">
+          <div className="flex min-w-0 items-center gap-3">
+            <Badge variant="default" className="shrink-0">
+              {roundLabel}
+            </Badge>
+            <span className="truncate font-display text-2xl font-extrabold text-tb-navy sm:text-3xl">
               {state.currentPlayer?.displayName ?? "Current Player"}
             </span>
           </div>
-          <Badge variant={isTimerActive ? "orange" : "blue"} className="text-sm">
+          <Badge variant={isTimerActive ? "orange" : "blue"} className="shrink-0 text-sm">
             {isTimerActive ? "Timer Running" : "Listen & Get Ready"}
           </Badge>
         </div>
@@ -338,6 +417,7 @@ export function TvStage({
   // 6. Turn Judged (Spelling STILL hidden until Reveal Word!)
   if (state.phase === "turn_judged" && state.currentTurn) {
     const isCorrect = state.currentTurn.answerResult === "correct";
+    const isTimeout = state.currentTurn.answerResult === "timeout";
 
     return (
       <div className="space-y-5">
@@ -345,7 +425,7 @@ export function TvStage({
 
         <Card
           className={cn(
-            "border-2 border-tb-navy p-8 text-center sm:p-12",
+            "border-2 border-tb-navy p-8 text-center sm:p-10",
             isCorrect ? "bg-tb-mint" : "bg-tb-coral text-white",
           )}
         >
@@ -359,15 +439,19 @@ export function TvStage({
             </div>
 
             <h1 className="font-display text-4xl font-extrabold sm:text-6xl">
-              {isCorrect ? "Correct!" : "Incorrect"}
+              {isCorrect ? "Correct!" : isTimeout ? "Time's Up!" : "Incorrect"}
             </h1>
 
-            <p className="text-xl font-bold sm:text-2xl">
+            <p className="break-words text-xl font-bold sm:text-2xl">
               {state.currentPlayer?.displayName}{" "}
               {isCorrect
                 ? `earned +${state.currentTurn.pointsAwarded} points!`
                 : "missed this word."}
             </p>
+
+            {state.activeDrinkCallout?.kind === "turn_miss" ? (
+              <DrinkCalloutBanner callout={state.activeDrinkCallout} />
+            ) : null}
 
             <div className="inline-flex items-center gap-2 rounded-full border-2 border-tb-navy bg-white px-5 py-2 text-sm font-bold text-tb-navy">
               <EyeOff className="size-4" />
@@ -375,25 +459,39 @@ export function TvStage({
             </div>
           </div>
         </Card>
+
+        <Card className="border-2 border-tb-navy/20 bg-white">
+          <CardContent className="p-5">
+            <DefinitionAndExampleBlock
+              definition={state.currentTurn.definition}
+              exampleSentence={state.currentTurn.exampleSentence}
+            />
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
-  // 7. Steal Opportunity (10s volunteer window; spelling STILL hidden)
+  // 7. Steal Opportunity (Untimed pulsing red/coral alert; spelling STILL hidden)
   if (state.phase === "steal_window" && state.currentTurn) {
     return (
       <div className="space-y-5">
         {pauseBanner}
 
-        <Card className="border-2 border-tb-navy bg-tb-orange p-6 text-white sm:p-8">
+        <Card className="tb-steal-pulse-card border-4 border-tb-navy bg-[#EF4444] p-6 text-white sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-2">
-              <Badge variant="yellow" className="px-4 py-1.5 text-sm">
-                <Zap className="size-4" />
-                Steal Opportunity • 50% Points
-              </Badge>
-              <h1 className="font-display text-3xl font-extrabold sm:text-5xl">
-                Who wants to steal?
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Badge variant="yellow" className="px-4 py-1.5 text-sm">
+                  <Zap className="size-4" />
+                  STEAL OPEN! • Flat 50% Points
+                </Badge>
+                <Badge variant="outline" className="border-white bg-white/95 text-xs">
+                  No Timer — Host-Paced
+                </Badge>
+              </div>
+              <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">
+                STEAL OPEN! Who wants it?
               </h1>
               <p className="text-base font-semibold text-white/95 sm:text-lg">
                 Any active player except{" "}
@@ -406,22 +504,12 @@ export function TvStage({
           </div>
         </Card>
 
-        <CountdownTimer
-          startedAt={state.timer.startedAt}
-          endsAt={state.timer.endsAt}
-          remainingSeconds={state.timer.remainingSeconds}
-          isPaused={isPaused}
-          isExpired={state.timer.isExpired}
-          clockOffsetMs={clockOffsetMs}
-          label="Volunteer Window"
-          accent="orange"
-        />
-
         <HiddenWordMetadataCard
           turn={state.currentTurn}
           audioUnlocked={audioUnlocked}
           ttsAvailable={ttsAvailable}
           isSpeaking={isSpeaking}
+          subtitle="Same word, definition, masked example, and prior hints remain visible."
         />
       </div>
     );
@@ -434,16 +522,18 @@ export function TvStage({
         {pauseBanner}
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-tb-navy bg-tb-blue px-6 py-4 text-white">
-          <div className="flex items-center gap-3">
-            <Badge variant="yellow">
+          <div className="flex min-w-0 items-center gap-3">
+            <Badge variant="yellow" className="shrink-0">
               <Flame className="size-3.5" />
               Steal Attempt
             </Badge>
-            <span className="font-display text-2xl font-extrabold sm:text-3xl">
+            <span className="truncate font-display text-2xl font-extrabold sm:text-3xl">
               {state.currentSteal?.volunteerPlayerName ?? "Stealer"}
             </span>
           </div>
-          <Badge variant="orange">Flat 50% Points</Badge>
+          <Badge variant="orange" className="shrink-0">
+            Flat 50% Points
+          </Badge>
         </div>
 
         <CountdownTimer
@@ -482,7 +572,7 @@ export function TvStage({
 
         <Card
           className={cn(
-            "border-2 border-tb-navy p-8 text-center sm:p-12",
+            "border-2 border-tb-navy p-8 text-center sm:p-10",
             stealWon
               ? "bg-tb-mint text-tb-navy"
               : noVolunteer
@@ -499,7 +589,7 @@ export function TvStage({
                   : "Steal Missed"}
             </h1>
 
-            <p className="text-xl font-bold sm:text-2xl">
+            <p className="break-words text-xl font-bold sm:text-2xl">
               {stealWon
                 ? `${state.currentSteal?.volunteerPlayerName} stole +${state.currentSteal?.pointsAwarded} points!`
                 : noVolunteer
@@ -507,11 +597,24 @@ export function TvStage({
                   : `${state.currentSteal?.volunteerPlayerName ?? "Challenger"} did not get the steal.`}
             </p>
 
+            {state.activeDrinkCallout ? (
+              <DrinkCalloutBanner callout={state.activeDrinkCallout} />
+            ) : null}
+
             <div className="inline-flex items-center gap-2 rounded-full border-2 border-tb-navy bg-white px-5 py-2 text-sm font-bold text-tb-navy">
               <EyeOff className="size-4" />
               Spelling stays hidden until host clicks Reveal
             </div>
           </div>
+        </Card>
+
+        <Card className="border-2 border-tb-navy/20 bg-white">
+          <CardContent className="p-5">
+            <DefinitionAndExampleBlock
+              definition={state.currentTurn.definition}
+              exampleSentence={state.currentTurn.exampleSentence}
+            />
+          </CardContent>
         </Card>
       </div>
     );
@@ -549,14 +652,21 @@ export function TvStage({
             </span>
           </div>
 
-          <CardContent className="space-y-4 p-8 text-center sm:p-14">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
-              Correct Spelling
-            </p>
+          <CardContent className="space-y-6 p-8 text-center sm:p-12">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
+                Correct Spelling
+              </p>
 
-            <h1 className="word-reveal-display break-words">
-              {state.currentTurn.spelling}
-            </h1>
+              <h1 className="word-reveal-display mt-2 break-words">
+                {state.currentTurn.spelling}
+              </h1>
+            </div>
+
+            <DefinitionAndExampleBlock
+              definition={state.currentTurn.definition}
+              exampleSentence={state.currentTurn.exampleSentence}
+            />
           </CardContent>
         </Card>
       </div>
@@ -593,7 +703,7 @@ export function TvStage({
                   key={player.id}
                   className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-tb-cream/65 px-5 py-4"
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex min-w-0 flex-1 items-center gap-4">
                     <Badge
                       variant={
                         player.rank === 1
@@ -604,12 +714,12 @@ export function TvStage({
                               ? "orange"
                               : "outline"
                       }
-                      className="px-3.5 py-1.5 text-sm"
+                      className="shrink-0 px-3.5 py-1.5 text-sm"
                     >
                       #{player.rank}
                     </Badge>
-                    <div>
-                      <p className="font-display text-xl font-extrabold text-tb-navy">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-xl font-extrabold text-tb-navy">
                         {player.displayName}
                       </p>
                       <p className="text-xs font-semibold text-muted-foreground">
@@ -620,7 +730,7 @@ export function TvStage({
                     </div>
                   </div>
 
-                  <span className="font-display text-3xl font-extrabold tabular-nums text-tb-blue">
+                  <span className="shrink-0 font-display text-3xl font-extrabold tabular-nums text-tb-blue">
                     {player.totalScore} pts
                   </span>
                 </div>
@@ -673,12 +783,12 @@ export function TvStage({
             {standings.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between rounded-xl border border-border bg-tb-cream/60 px-4 py-3"
+                className="flex items-center justify-between gap-2 rounded-xl border border-border bg-tb-cream/60 px-4 py-3"
               >
-                <span className="font-display font-bold text-tb-navy">
+                <span className="min-w-0 truncate font-display font-bold text-tb-navy">
                   #{p.rank} {p.displayName}
                 </span>
-                <span className="font-display font-extrabold text-tb-blue">
+                <span className="shrink-0 font-display font-extrabold text-tb-blue">
                   {p.totalScore} pts
                 </span>
               </div>
@@ -696,6 +806,7 @@ export function TvStage({
       <ResultsPodium
         leaderboard={finalStandings}
         totalRounds={state.totalRounds}
+        tipsyMode={state.tipsyMode}
       />
 
       <div className="flex justify-center">

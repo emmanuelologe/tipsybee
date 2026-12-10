@@ -45,20 +45,20 @@ export function LiveOverviewBar({ state }: LiveOverviewBarProps) {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-xs">
-          <div className="rounded-xl bg-tb-cream/80 p-2.5">
+          <div className="min-w-0 rounded-xl bg-tb-cream/80 p-2.5">
             <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-muted-foreground">
-              <User className="size-3.5 text-tb-blue" />
-              Current Player
+              <User className="size-3.5 shrink-0 text-tb-blue" />
+              <span className="truncate">Current Player</span>
             </div>
             <p className="mt-1 truncate font-display text-sm font-extrabold text-tb-navy">
               {state.currentPlayer?.displayName ?? "—"}
             </p>
           </div>
 
-          <div className="rounded-xl bg-tb-cream/80 p-2.5">
+          <div className="min-w-0 rounded-xl bg-tb-cream/80 p-2.5">
             <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-muted-foreground">
-              <Crown className="size-3.5 text-tb-orange" />
-              Leader
+              <Crown className="size-3.5 shrink-0 text-tb-orange" />
+              <span className="truncate">Leader</span>
             </div>
             <p className="mt-1 truncate font-display text-sm font-extrabold text-tb-navy">
               {state.currentLeader
@@ -69,17 +69,17 @@ export function LiveOverviewBar({ state }: LiveOverviewBarProps) {
         </div>
 
         <div className="grid grid-cols-2 gap-2.5 text-[11px] font-semibold">
-          <div className="flex items-start gap-1.5 rounded-xl border border-border px-2.5 py-2 text-tb-navy">
+          <div className="flex min-w-0 items-start gap-1.5 rounded-xl border border-border px-2.5 py-2 text-tb-navy">
             <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-tb-mint" />
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               Done ({completedNames.length}):{" "}
               {completedNames.length > 0 ? completedNames.join(", ") : "None"}
             </span>
           </div>
 
-          <div className="flex items-start gap-1.5 rounded-xl border border-border px-2.5 py-2 text-tb-navy">
+          <div className="flex min-w-0 items-start gap-1.5 rounded-xl border border-border px-2.5 py-2 text-tb-navy">
             <Clock className="mt-0.5 size-3.5 shrink-0 text-tb-orange" />
-            <span className="truncate">
+            <span className="min-w-0 truncate">
               Waiting ({waitingNames.length}):{" "}
               {waitingNames.length > 0 ? waitingNames.join(", ") : "None"}
             </span>

@@ -48,6 +48,7 @@ function buildSnapshot(overrides: {
         playingOrder: 1,
         isActive: true,
         totalScore: 8,
+        drinksAssigned: "0.0",
         createdAt: now,
       },
       {
@@ -58,6 +59,7 @@ function buildSnapshot(overrides: {
         playingOrder: 2,
         isActive: true,
         totalScore: 0,
+        drinksAssigned: "0.0",
         createdAt: now,
       },
     ],
@@ -117,15 +119,17 @@ function buildSnapshot(overrides: {
 }
 
 describe("public TV payload sanitizer", () => {
-  it("never exposes spelling or unrevealed hints while isWordRevealed is false", () => {
+  it("never exposes spelling or unrevealed hints while server-masking exampleSentence when isWordRevealed is false", () => {
     const publicState = serializePublicGameState(
       buildSnapshot({ isWordRevealed: false, hintsUsed: 1 }),
     );
 
     expect(publicState.currentTurn?.isWordRevealed).toBe(false);
     expect(publicState.currentTurn?.spelling).toBeNull();
-    expect("definition" in publicState.currentTurn!).toBe(false);
-    expect("exampleSentence" in publicState.currentTurn!).toBe(false);
+    expect(publicState.currentTurn?.definition).toBe("A quiescent insect pupa.");
+    expect(publicState.currentTurn?.exampleSentence).toBe(
+      "A butterfly emerged from the ______.",
+    );
     expect(publicState.currentTurn?.revealedHints).toEqual(["Starts with Ch"]);
     expect(publicState.currentTurn?.pronunciationPayload).toBe("kris-uh-lis");
     expect(publicState.fullLeaderboard).toBeNull();
@@ -134,10 +138,11 @@ describe("public TV payload sanitizer", () => {
     expect(serializedJson).not.toContain("SecretFutureWord");
     expect(serializedJson).not.toContain("Butterfly pupa");
     expect(serializedJson).not.toContain("Chrysalis");
-    expect(serializedJson).not.toContain("quiescent insect pupa");
+    expect(serializedJson).not.toContain("chrysalis");
+    expect(serializedJson).toContain("quiescent insect pupa");
   });
 
-  it("exposes spelling once isWordRevealed is true while omitting definition and exampleSentence from TV state", () => {
+  it("exposes spelling and unmasked exampleSentence once isWordRevealed is true", () => {
     const publicState = serializePublicGameState(
       buildSnapshot({
         isWordRevealed: true,
@@ -148,8 +153,10 @@ describe("public TV payload sanitizer", () => {
 
     expect(publicState.currentTurn?.isWordRevealed).toBe(true);
     expect(publicState.currentTurn?.spelling).toBe("Chrysalis");
-    expect("definition" in publicState.currentTurn!).toBe(false);
-    expect("exampleSentence" in publicState.currentTurn!).toBe(false);
+    expect(publicState.currentTurn?.definition).toBe("A quiescent insect pupa.");
+    expect(publicState.currentTurn?.exampleSentence).toBe(
+      "A butterfly emerged from the chrysalis.",
+    );
     expect(publicState.currentTurn?.revealedHints).toEqual([
       "Starts with Ch",
       "Butterfly pupa",

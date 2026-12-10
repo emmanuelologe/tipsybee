@@ -4,6 +4,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -12,6 +13,8 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+
+import type { TipsyModeConfig } from "@/lib/tipsy";
 
 export const gameStatusEnum = pgEnum("game_status", [
   "lobby",
@@ -78,6 +81,13 @@ export const scoreEventTypeEnum = pgEnum("score_event_type", [
   "undo_reversal",
 ]);
 
+export const drinkEventTypeEnum = pgEnum("drink_event_type", [
+  "turn_miss",
+  "steal_failed",
+  "steal_assigned",
+  "undo_reversal",
+]);
+
 export interface ScoringConfig {
   easy: number;
   medium: number;
@@ -89,10 +99,12 @@ export type DifficultyMode = "easy" | "medium" | "hard" | "mixed";
 export interface GameSettings {
   rounds: number;
   turn_timer: number;
-  steal_window: number;
+  /** Deprecated: steal window is now untimed and host-triggered. */
+  steal_window?: number;
   steal_timer: number;
   difficulty_mode: DifficultyMode;
   scoring_config: ScoringConfig;
+  tipsy_mode?: TipsyModeConfig;
   speech_rate?: number;
   voice_uri?: string | null;
   tie_breaker_player_ids?: string[];
@@ -156,6 +168,9 @@ export const gamePlayers = pgTable(
     playingOrder: integer("playing_order").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     totalScore: integer("total_score").notNull().default(0),
+    drinksAssigned: numeric("drinks_assigned", { precision: 6, scale: 1 })
+      .notNull()
+      .default("0.0"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -294,6 +309,13 @@ export const stealAttempts = pgTable(
     timerEndsAt: timestamp("timer_ends_at", { withTimezone: true }),
     result: stealResultEnum("result"),
     pointsAwarded: integer("points_awarded").notNull().default(0),
+    drinkAssignedToPlayerId: uuid("drink_assigned_to_player_id").references(
+      () => gamePlayers.id,
+      { onDelete: "set null" },
+    ),
+    drinkAssignmentSkipped: boolean("drink_assignment_skipped")
+      .notNull()
+      .default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -329,6 +351,38 @@ export const scoreEvents = pgTable(
     index("score_events_game_player_idx").on(table.gameId, table.playerId),
     index("score_events_turn_idx").on(table.turnId),
     index("score_events_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const drinkEvents = pgTable(
+  "drink_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    gameId: uuid("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    playerId: uuid("player_id")
+      .notNull()
+      .references(() => gamePlayers.id, { onDelete: "cascade" }),
+    turnId: uuid("turn_id").references(() => turns.id, {
+      onDelete: "set null",
+    }),
+    stealAttemptId: uuid("steal_attempt_id").references(
+      () => stealAttempts.id,
+      { onDelete: "set null" },
+    ),
+    eventType: drinkEventTypeEnum("event_type").notNull(),
+    drinks: numeric("drinks", { precision: 6, scale: 1 }).notNull(),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("drink_events_game_player_idx").on(table.gameId, table.playerId),
+    index("drink_events_turn_idx").on(table.turnId),
+    index("drink_events_steal_idx").on(table.stealAttemptId),
+    index("drink_events_created_at_idx").on(table.createdAt),
   ],
 );
 
@@ -389,6 +443,7 @@ export type AnswerResult = (typeof answerResultEnum.enumValues)[number];
 export type StealStatus = (typeof stealStatusEnum.enumValues)[number];
 export type StealResult = (typeof stealResultEnum.enumValues)[number];
 export type ScoreEventType = (typeof scoreEventTypeEnum.enumValues)[number];
+export type DrinkEventType = (typeof drinkEventTypeEnum.enumValues)[number];
 
 export type Game = typeof games.$inferSelect;
 export type NewGame = typeof games.$inferInsert;
@@ -408,6 +463,8 @@ export type StealAttempt = typeof stealAttempts.$inferSelect;
 export type NewStealAttempt = typeof stealAttempts.$inferInsert;
 export type ScoreEvent = typeof scoreEvents.$inferSelect;
 export type NewScoreEvent = typeof scoreEvents.$inferInsert;
+export type DrinkEvent = typeof drinkEvents.$inferSelect;
+export type NewDrinkEvent = typeof drinkEvents.$inferInsert;
 export type GameEvent = typeof gameEvents.$inferSelect;
 export type NewGameEvent = typeof gameEvents.$inferInsert;
 export type AdminSession = typeof adminSessions.$inferSelect;

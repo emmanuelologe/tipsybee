@@ -13,6 +13,7 @@ import {
   Sliders,
   Users,
   Volume2,
+  Wine,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +26,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { getAvailableVoices } from "@/lib/pronunciation";
+import { toHalfUnit, type TipsyModeType } from "@/lib/tipsy";
 import { useAdminController } from "./admin-context";
 
 export function AdminSettingsPanel() {
@@ -33,11 +35,26 @@ export function AdminSettingsPanel() {
   const [turnTimer, setTurnTimer] = useState<number>(
     state.settings.turn_timer,
   );
-  const [stealWindow, setStealWindow] = useState<number>(
-    state.settings.steal_window,
-  );
   const [stealTimer, setStealTimer] = useState<number>(
     state.settings.steal_timer,
+  );
+  const [tipsyMode, setTipsyMode] = useState<TipsyModeType>(
+    state.tipsyMode.mode,
+  );
+  const [easyMissDrinks, setEasyMissDrinks] = useState<number>(
+    state.tipsyMode.easyMiss,
+  );
+  const [mediumMissDrinks, setMediumMissDrinks] = useState<number>(
+    state.tipsyMode.mediumMiss,
+  );
+  const [hardMissDrinks, setHardMissDrinks] = useState<number>(
+    state.tipsyMode.hardMiss,
+  );
+  const [failedStealDrinks, setFailedStealDrinks] = useState<number>(
+    state.tipsyMode.failedSteal,
+  );
+  const [stealAssignDrinks, setStealAssignDrinks] = useState<number>(
+    state.tipsyMode.successfulStealAssign,
   );
   const [speechRate, setSpeechRate] = useState<number>(
     state.settings.speech_rate ?? 0.9,
@@ -92,15 +109,22 @@ export function AdminSettingsPanel() {
       action: "update_live_settings",
       patch: {
         turn_timer: turnTimer,
-        steal_window: stealWindow,
         steal_timer: stealTimer,
         speech_rate: speechRate,
         voice_uri: voiceUri.trim() ? voiceUri.trim() : null,
+        tipsy_mode: {
+          mode: tipsyMode,
+          easyMiss: toHalfUnit(easyMissDrinks),
+          mediumMiss: toHalfUnit(mediumMissDrinks),
+          hardMiss: toHalfUnit(hardMissDrinks),
+          failedSteal: toHalfUnit(failedStealDrinks),
+          successfulStealAssign: toHalfUnit(stealAssignDrinks),
+        },
       },
     });
 
     if (res.ok) {
-      setSavedBanner("Timers and speech settings updated.");
+      setSavedBanner("Timers, speech, and Tipsy Mode settings updated.");
     }
   }
 
@@ -236,9 +260,9 @@ export function AdminSettingsPanel() {
 
         <CardContent>
           <form onSubmit={(e) => void handleSaveSettings(e)} className="space-y-4">
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 gap-2.5">
               <label className="space-y-1 text-xs font-bold text-tb-navy">
-                <span>Turn (s)</span>
+                <span>Turn Timer (s)</span>
                 <input
                   type="number"
                   min={5}
@@ -250,19 +274,7 @@ export function AdminSettingsPanel() {
               </label>
 
               <label className="space-y-1 text-xs font-bold text-tb-navy">
-                <span>Window (s)</span>
-                <input
-                  type="number"
-                  min={3}
-                  max={60}
-                  value={stealWindow}
-                  onChange={(e) => setStealWindow(Number(e.target.value) || 10)}
-                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-2.5 text-center text-base font-bold text-tb-navy"
-                />
-              </label>
-
-              <label className="space-y-1 text-xs font-bold text-tb-navy">
-                <span>Steal (s)</span>
+                <span>Steal Timer (s)</span>
                 <input
                   type="number"
                   min={5}
@@ -272,6 +284,113 @@ export function AdminSettingsPanel() {
                   className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-2.5 text-center text-base font-bold text-tb-navy"
                 />
               </label>
+            </div>
+
+            <div className="space-y-3 rounded-2xl border border-border bg-tb-cream/55 p-3.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-tb-navy">
+                <Wine className="size-4 text-tb-coral" />
+                Tipsy Mode
+              </div>
+
+              <label className="block space-y-1 text-xs font-bold text-tb-navy">
+                <span>Unit Mode</span>
+                <select
+                  value={tipsyMode}
+                  onChange={(e) => setTipsyMode(e.target.value as TipsyModeType)}
+                  className="h-12 w-full rounded-xl border border-border bg-white px-3 text-sm font-bold text-tb-navy"
+                >
+                  <option value="shots">Shots</option>
+                  <option value="sips">Sips</option>
+                  <option value="off">Off</option>
+                </select>
+              </label>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="space-y-1 text-[11px] font-bold text-tb-navy">
+                  <span>Easy</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    disabled={tipsyMode === "off"}
+                    value={easyMissDrinks}
+                    onChange={(e) =>
+                      setEasyMissDrinks(toHalfUnit(Number(e.target.value) || 0))
+                    }
+                    className="h-12 w-full rounded-xl border border-border bg-white px-2 text-center text-sm font-bold text-tb-navy disabled:opacity-50"
+                  />
+                </label>
+                <label className="space-y-1 text-[11px] font-bold text-tb-navy">
+                  <span>Medium</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    disabled={tipsyMode === "off"}
+                    value={mediumMissDrinks}
+                    onChange={(e) =>
+                      setMediumMissDrinks(
+                        toHalfUnit(Number(e.target.value) || 0),
+                      )
+                    }
+                    className="h-12 w-full rounded-xl border border-border bg-white px-2 text-center text-sm font-bold text-tb-navy disabled:opacity-50"
+                  />
+                </label>
+                <label className="space-y-1 text-[11px] font-bold text-tb-navy">
+                  <span>Hard</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    disabled={tipsyMode === "off"}
+                    value={hardMissDrinks}
+                    onChange={(e) =>
+                      setHardMissDrinks(toHalfUnit(Number(e.target.value) || 0))
+                    }
+                    className="h-12 w-full rounded-xl border border-border bg-white px-2 text-center text-sm font-bold text-tb-navy disabled:opacity-50"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <label className="space-y-1 text-[11px] font-bold text-tb-navy">
+                  <span>Failed Steal</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    disabled={tipsyMode === "off"}
+                    value={failedStealDrinks}
+                    onChange={(e) =>
+                      setFailedStealDrinks(
+                        toHalfUnit(Number(e.target.value) || 0),
+                      )
+                    }
+                    className="h-12 w-full rounded-xl border border-border bg-white px-2 text-center text-sm font-bold text-tb-navy disabled:opacity-50"
+                  />
+                </label>
+                <label className="space-y-1 text-[11px] font-bold text-tb-navy">
+                  <span>Steal Assign</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    disabled={tipsyMode === "off"}
+                    value={stealAssignDrinks}
+                    onChange={(e) =>
+                      setStealAssignDrinks(
+                        toHalfUnit(Number(e.target.value) || 0),
+                      )
+                    }
+                    className="h-12 w-full rounded-xl border border-border bg-white px-2 text-center text-sm font-bold text-tb-navy disabled:opacity-50"
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="space-y-1.5">
@@ -350,14 +469,14 @@ export function AdminSettingsPanel() {
                       type="text"
                       value={nameDraft}
                       onChange={(e) => setNameDraft(e.target.value)}
-                      className="h-11 min-w-0 flex-1 rounded-xl border border-border bg-white px-3 text-sm font-bold text-tb-navy"
+                      className="h-12 min-w-0 flex-1 rounded-xl border border-border bg-white px-3 text-sm font-bold text-tb-navy"
                     />
                     <Button
                       variant="success"
                       size="sm"
                       disabled={isSubmitting}
                       onClick={() => void handleSavePlayerRename(player.id)}
-                      className="min-h-11"
+                      className="min-h-12"
                     >
                       Save
                     </Button>
@@ -365,19 +484,24 @@ export function AdminSettingsPanel() {
                       variant="outline"
                       size="sm"
                       onClick={() => setEditingPlayerId(null)}
-                      className="min-h-11"
+                      className="min-h-12"
                     >
                       Cancel
                     </Button>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="yellow">#{player.playingOrder}</Badge>
-                      <span className="font-display text-sm font-extrabold text-tb-navy">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <Badge variant="yellow" className="shrink-0">
+                        #{player.playingOrder}
+                      </Badge>
+                      <span className="min-w-0 truncate font-display text-sm font-extrabold text-tb-navy">
                         {player.displayName}
                       </span>
-                      <Badge variant={player.isActive ? "mint" : "outline"}>
+                      <Badge
+                        variant={player.isActive ? "mint" : "outline"}
+                        className="shrink-0"
+                      >
                         {player.isActive ? "Active" : "Inactive"}
                       </Badge>
                     </div>
@@ -391,7 +515,7 @@ export function AdminSettingsPanel() {
                           setEditingPlayerId(player.id);
                           setNameDraft(player.displayName);
                         }}
-                        className="min-h-11"
+                        className="min-h-12"
                       >
                         Rename
                       </Button>
@@ -407,7 +531,7 @@ export function AdminSettingsPanel() {
                             isActive: !player.isActive,
                           })
                         }
-                        className="min-h-11"
+                        className="min-h-12"
                       >
                         {player.isActive ? "Mark Inactive" : "Reactivate"}
                       </Button>

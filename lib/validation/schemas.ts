@@ -46,6 +46,24 @@ export const scoringConfigSchema = z.object({
   hard: z.number().int().min(1).max(1000).default(30),
 });
 
+export const halfUnitDrinkSchema = z
+  .number()
+  .min(0, "Drink amount cannot be negative")
+  .max(10, "Maximum 10 drinks per penalty")
+  .refine(
+    (v) => Math.abs(v * 2 - Math.round(v * 2)) < 1e-6,
+    "Drink penalties must be in 0.5 increments",
+  );
+
+export const tipsyModeConfigSchema = z.object({
+  mode: z.enum(["shots", "sips", "off"]).default("shots"),
+  easyMiss: halfUnitDrinkSchema.default(2),
+  mediumMiss: halfUnitDrinkSchema.default(1),
+  hardMiss: halfUnitDrinkSchema.default(0.5),
+  failedSteal: halfUnitDrinkSchema.default(1),
+  successfulStealAssign: halfUnitDrinkSchema.default(1),
+});
+
 export const MIN_GAME_ROUNDS = 5;
 export const MAX_GAME_ROUNDS = 30;
 
@@ -57,10 +75,18 @@ export const gameSettingsInputSchema = z.object({
     .max(MAX_GAME_ROUNDS)
     .default(10),
   turn_timer: z.number().int().min(5).max(180).default(45),
-  steal_window: z.number().int().min(3).max(60).default(10),
+  steal_window: z.number().int().min(0).max(60).optional(),
   steal_timer: z.number().int().min(5).max(120).default(20),
   difficulty_mode: difficultyModeSchema.default("mixed"),
   scoring_config: scoringConfigSchema.default({ easy: 10, medium: 20, hard: 30 }),
+  tipsy_mode: tipsyModeConfigSchema.default({
+    mode: "shots",
+    easyMiss: 2,
+    mediumMiss: 1,
+    hardMiss: 0.5,
+    failedSteal: 1,
+    successfulStealAssign: 1,
+  }),
   speech_rate: z.number().min(0.5).max(2.0).optional().default(0.9),
   voice_uri: z.string().trim().max(255).nullable().optional().default(null),
 });
@@ -100,6 +126,10 @@ export const judgeStealSchema = z.object({
   result: z.enum(["correct", "incorrect", "timeout"]),
 });
 
+export const assignStealDrinkSchema = z.object({
+  targetPlayerId: z.string().uuid().nullable(),
+});
+
 export const manualScoreAdjustmentSchema = z.object({
   gamePlayerId: z.string().uuid(),
   pointsDelta: z.number().int().min(-1000).max(1000).refine((v) => v !== 0, {
@@ -125,8 +155,9 @@ export const tieBreakerDecisionSchema = z.object({
 export const updateLiveSettingsSchema = z
   .object({
     turn_timer: z.number().int().min(5).max(180).optional(),
-    steal_window: z.number().int().min(3).max(60).optional(),
+    steal_window: z.number().int().min(0).max(60).optional(),
     steal_timer: z.number().int().min(5).max(120).optional(),
+    tipsy_mode: tipsyModeConfigSchema.optional(),
     speech_rate: z.number().min(0.5).max(2.0).optional(),
     voice_uri: z.string().trim().max(255).nullable().optional(),
   })

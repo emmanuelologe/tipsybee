@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, SlidersHorizontal, Trophy } from "lucide-react";
+import { CheckCircle2, SlidersHorizontal, Trophy, Wine } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { formatDrinkAmount } from "@/lib/tipsy";
 import { useAdminController } from "./admin-context";
 
 export function AdminLeaderboardPanel() {
@@ -100,12 +101,12 @@ export function AdminLeaderboardPanel() {
                   ) : null}
                 </div>
 
-                <span className="font-display text-xl font-extrabold tabular-nums text-tb-blue">
+                <span className="shrink-0 font-display text-xl font-extrabold tabular-nums text-tb-blue">
                   {player.totalScore} pts
                 </span>
               </div>
 
-              <div className="flex flex-wrap gap-2 text-xs font-semibold text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
                 <span>{player.correctCount} correct</span>
                 <span>•</span>
                 <span>{player.incorrectCount} missed</span>
@@ -116,6 +117,18 @@ export function AdminLeaderboardPanel() {
                     ? ` (${player.stealsFailed} missed)`
                     : ""}
                 </span>
+                {state.tipsyMode.mode !== "off" ? (
+                  <>
+                    <span>•</span>
+                    <span className="inline-flex items-center gap-1 font-bold text-tb-coral">
+                      <Wine className="size-3.5" />
+                      {formatDrinkAmount(
+                        player.drinksAssigned,
+                        state.tipsyMode.mode,
+                      )}
+                    </span>
+                  </>
+                ) : null}
               </div>
 
               {roundNumbers.length > 0 ? (
@@ -163,7 +176,7 @@ export function AdminLeaderboardPanel() {
               ))}
             </select>
 
-            <div className="grid grid-cols-[120px_1fr] gap-2.5">
+            <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2.5 sm:grid-cols-[120px_minmax(0,1fr)]">
               <input
                 type="number"
                 value={pointsDelta}

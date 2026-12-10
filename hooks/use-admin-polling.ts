@@ -16,9 +16,11 @@ export type AdminActionBody =
   | { action: "start_turn_timer" }
   | { action: "reveal_hint"; hintNumber: 1 | 2 }
   | { action: "judge_turn"; result: "correct" | "incorrect" | "timeout" }
+  | { action: "open_steal_window" }
   | { action: "select_steal_volunteer"; volunteerPlayerId: string }
   | { action: "skip_steal" }
   | { action: "judge_steal"; result: "correct" | "incorrect" | "timeout" }
+  | { action: "assign_steal_drink"; targetPlayerId: string | null }
   | { action: "reveal_word" }
   | { action: "skip_word" }
   | { action: "undo_last_action" }

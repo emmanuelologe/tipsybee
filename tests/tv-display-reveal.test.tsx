@@ -8,6 +8,7 @@ import type {
   PlayerLeaderboardEntry,
   PublicGameState,
 } from "@/lib/game-engine/serializer";
+import { DEFAULT_TIPSY_MODE } from "@/lib/tipsy";
 
 const SAMPLE_LEADERBOARD: PlayerLeaderboardEntry[] = [
   {
@@ -16,6 +17,7 @@ const SAMPLE_LEADERBOARD: PlayerLeaderboardEntry[] = [
     playingOrder: 1,
     isActive: true,
     totalScore: 20,
+    drinksAssigned: 0,
     rank: 1,
     correctCount: 1,
     incorrectCount: 0,
@@ -29,6 +31,7 @@ const SAMPLE_LEADERBOARD: PlayerLeaderboardEntry[] = [
     playingOrder: 2,
     isActive: true,
     totalScore: 15,
+    drinksAssigned: 2,
     rank: 2,
     correctCount: 0,
     incorrectCount: 1,
@@ -74,6 +77,10 @@ function makePublicState(overrides: {
             turnStatus: "active",
             difficulty: "hard",
             category: "Music",
+            definition: "A wooden percussion instrument played with mallets.",
+            exampleSentence: revealed
+              ? "Maya played the xylophone solo."
+              : "Maya played the ______ solo.",
             revealedHints: overrides.revealedHints ?? [],
             hintsUsed,
             isWordRevealed: revealed,
@@ -102,8 +109,17 @@ function makePublicState(overrides: {
                   : "completed",
             result: overrides.phase === "steal_judged" ? "correct" : null,
             pointsAwarded: overrides.phase === "steal_judged" ? 15 : 0,
-            timerStartedAt: "2026-12-08T12:00:00.000Z",
-            timerEndsAt: "2026-12-08T12:00:20.000Z",
+            timerStartedAt:
+              overrides.phase === "steal_active"
+                ? "2026-12-08T12:00:00.000Z"
+                : null,
+            timerEndsAt:
+              overrides.phase === "steal_active"
+                ? "2026-12-08T12:00:20.000Z"
+                : null,
+            drinkAssignedToPlayerId: null,
+            drinkAssignedToPlayerName: null,
+            drinkAssignmentSkipped: false,
           }
         : null,
     timer: {
@@ -117,6 +133,8 @@ function makePublicState(overrides: {
       rate: 0.95,
       voiceUri: null,
     },
+    tipsyMode: DEFAULT_TIPSY_MODE,
+    activeDrinkCallout: null,
     topThreeLeaderboard: SAMPLE_LEADERBOARD,
     fullLeaderboard:
       overrides.phase === "round_results" ||
@@ -211,8 +229,25 @@ describe("TV display hidden-word DOM safety & 12 display states", () => {
     );
     expect(hintHtml).toContain("Starts with X");
     expect(hintHtml).toContain("—");
-    expect(hintHtml).not.toContain("Definition");
+    expect(hintHtml).toContain("Definition");
+    expect(hintHtml).toContain("wooden percussion instrument");
+    expect(hintHtml).toContain("Maya played the ______ solo.");
     expect(hintHtml).toContain("Pronouncing word...");
+
+    const stealWindowHtml = renderToStaticMarkup(
+      <TvStage
+        state={makePublicState({
+          phase: "steal_window",
+          isWordRevealed: false,
+        })}
+        audioUnlocked
+        ttsAvailable
+        isSpeaking={false}
+      />,
+    );
+    expect(stealWindowHtml).toContain("STEAL OPEN!");
+    expect(stealWindowHtml).toContain("tb-steal-pulse-card");
+    expect(stealWindowHtml).not.toContain("Volunteer Window");
 
     const stealHtml = renderToStaticMarkup(
       <TvStage
@@ -244,7 +279,8 @@ describe("TV display hidden-word DOM safety & 12 display states", () => {
       />,
     );
     expect(revealHtml).toContain("Xylophone");
-    expect(revealHtml).not.toContain("Definition");
+    expect(revealHtml).toContain("wooden percussion instrument");
+    expect(revealHtml).toContain("Maya played the xylophone solo.");
   });
 
   it("renders round results, tie-breaker, final results podium, and pause banner", () => {

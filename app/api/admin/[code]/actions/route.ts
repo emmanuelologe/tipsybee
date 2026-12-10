@@ -6,10 +6,12 @@ import {
   advanceAfterTurn,
   advanceToNextRound,
   appendWordsFromPackToGame,
+  assignStealDrink,
   beginTurn,
   endGameEarly,
   judgeSteal,
   judgeTurn,
+  openStealWindow,
   pauseGame,
   renamePlayer,
   replayPronunciation,
@@ -33,6 +35,7 @@ import { handleApiError, jsonNoStore } from "@/lib/security/api-response";
 import { verifyAdminRoomAccess } from "@/lib/security/cookies";
 import { needsTimerExpiryResolution } from "@/lib/timer";
 import {
+  assignStealDrinkSchema,
   expectedStateVersionSchema,
   judgeStealSchema,
   judgeTurnSchema,
@@ -77,6 +80,10 @@ const adminActionSchema = z.discriminatedUnion("action", [
       expectedStateVersion: expectedStateVersionSchema,
     })
     .merge(judgeTurnSchema),
+  z.object({
+    action: z.literal("open_steal_window"),
+    expectedStateVersion: expectedStateVersionSchema,
+  }),
   z
     .object({
       action: z.literal("select_steal_volunteer"),
@@ -93,6 +100,12 @@ const adminActionSchema = z.discriminatedUnion("action", [
       expectedStateVersion: expectedStateVersionSchema,
     })
     .merge(judgeStealSchema),
+  z
+    .object({
+      action: z.literal("assign_steal_drink"),
+      expectedStateVersion: expectedStateVersionSchema,
+    })
+    .merge(assignStealDrinkSchema),
   z.object({
     action: z.literal("reveal_word"),
     expectedStateVersion: expectedStateVersionSchema,
@@ -205,6 +218,10 @@ async function dispatchAdminAction(
           now,
         ),
       };
+    case "open_steal_window":
+      return {
+        state: await openStealWindow(gameId, payload.expectedStateVersion, now),
+      };
     case "select_steal_volunteer":
       return {
         state: await selectStealVolunteer(
@@ -222,6 +239,15 @@ async function dispatchAdminAction(
           gameId,
           payload.expectedStateVersion,
           payload.result,
+          now,
+        ),
+      };
+    case "assign_steal_drink":
+      return {
+        state: await assignStealDrink(
+          gameId,
+          payload.expectedStateVersion,
+          payload.targetPlayerId,
           now,
         ),
       };

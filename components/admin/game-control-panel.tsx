@@ -9,6 +9,7 @@ import {
   Eye,
   FastForward,
   Lightbulb,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
@@ -18,6 +19,7 @@ import {
   Trophy,
   Tv,
   Volume2,
+  Wine,
   X,
   Zap,
 } from "lucide-react";
@@ -32,14 +34,17 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { formatDrinkAmount } from "@/lib/tipsy";
 import { cn } from "@/lib/utils";
 import { useAdminController } from "./admin-context";
 
 export function GameControlPanel() {
-  const { state, isSubmitting, clockOffsetMs, submitAction } =
+  const { state, isSubmitting, pendingAction, clockOffsetMs, submitAction } =
     useAdminController();
 
   const [selectedVolunteerId, setSelectedVolunteerId] = useState<string>("");
+  const [selectedDrinkTargetId, setSelectedDrinkTargetId] =
+    useState<string>("");
 
   const effectiveVolunteerId =
     selectedVolunteerId &&
@@ -47,21 +52,33 @@ export function GameControlPanel() {
       ? selectedVolunteerId
       : (state.eligibleStealVolunteers[0]?.id ?? "");
 
-  // Keep local volunteer selection clean when volunteers change without synchronous setState warnings.
+  const activeDrinkTargets = state.players.filter((p) => p.isActive);
+  const effectiveDrinkTargetId =
+    selectedDrinkTargetId &&
+    activeDrinkTargets.some((p) => p.id === selectedDrinkTargetId)
+      ? selectedDrinkTargetId
+      : (activeDrinkTargets.find((p) => p.id !== state.currentSteal?.volunteerPlayerId)
+          ?.id ??
+        activeDrinkTargets[0]?.id ??
+        "");
+
+  // Keep local volunteer / drink target selections clean when phases change.
   useEffect(() => {
     if (state.phase !== "steal_window" && selectedVolunteerId) {
       const timer = setTimeout(() => setSelectedVolunteerId(""), 0);
       return () => clearTimeout(timer);
     }
+    if (state.phase !== "steal_judged" && selectedDrinkTargetId) {
+      const timer = setTimeout(() => setSelectedDrinkTargetId(""), 0);
+      return () => clearTimeout(timer);
+    }
     return undefined;
-  }, [selectedVolunteerId, state.phase]);
+  }, [selectedDrinkTargetId, selectedVolunteerId, state.phase]);
 
   const isPaused = state.status === "paused";
   const turn = state.currentTurn;
   const hasActiveTimer =
-    state.phase === "turn_active" ||
-    state.phase === "steal_window" ||
-    state.phase === "steal_active";
+    state.phase === "turn_active" || state.phase === "steal_active";
 
   return (
     <div className="space-y-4">
@@ -129,7 +146,11 @@ export function GameControlPanel() {
               onClick={() => void submitAction({ action: "start_game" })}
               className="w-full"
             >
-              <Play />
+              {pendingAction === "start_game" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Play />
+              )}
               Start Game (Round 1)
             </Button>
 
@@ -157,7 +178,7 @@ export function GameControlPanel() {
                 ? "Sudden-Death Tie-Breaker"
                 : `Round ${state.currentRound} of ${state.totalRounds}`}
             </Badge>
-            <CardTitle className="pt-1 text-3xl">
+            <CardTitle className="break-words pt-1 text-3xl">
               {state.currentPlayer?.displayName ?? "Next Player"}
             </CardTitle>
             <CardDescription className="font-semibold text-tb-navy/85">
@@ -173,7 +194,11 @@ export function GameControlPanel() {
               onClick={() => void submitAction({ action: "begin_turn" })}
               className="w-full"
             >
-              <Volume2 />
+              {pendingAction === "begin_turn" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Volume2 />
+              )}
               Begin Turn &amp; Pronounce Word
             </Button>
           </CardContent>
@@ -279,9 +304,12 @@ export function GameControlPanel() {
                 onClick={() =>
                   void submitAction({ action: "replay_pronunciation" })
                 }
+                className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
               >
                 <Volume2 />
-                Replay ({turn.pronunciationCount})
+                <span className="truncate">
+                  Replay ({turn.pronunciationCount})
+                </span>
               </Button>
 
               {state.phase === "turn_ready" ? (
@@ -291,18 +319,26 @@ export function GameControlPanel() {
                   onClick={() =>
                     void submitAction({ action: "start_turn_timer" })
                   }
+                  className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
                 >
-                  <Timer />
-                  Start Timer ({state.settings.turn_timer}s)
+                  {pendingAction === "start_turn_timer" ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <Timer />
+                  )}
+                  <span className="truncate">
+                    Start ({state.settings.turn_timer}s)
+                  </span>
                 </Button>
               ) : (
                 <Button
                   variant="secondary"
                   disabled={isSubmitting || isPaused}
                   onClick={() => void submitAction({ action: "skip_word" })}
+                  className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
                 >
                   <FastForward />
-                  Skip Word
+                  <span className="truncate">Skip Word</span>
                 </Button>
               )}
             </div>
@@ -315,9 +351,12 @@ export function GameControlPanel() {
                 onClick={() =>
                   void submitAction({ action: "reveal_hint", hintNumber: 1 })
                 }
+                className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
               >
                 <Lightbulb />
-                {turn.hintsUsed >= 1 ? "Hint 1 Shown" : "Hint 1 (75%)"}
+                <span className="truncate">
+                  {turn.hintsUsed >= 1 ? "Hint 1 Shown" : "Hint 1 (75%)"}
+                </span>
               </Button>
 
               <Button
@@ -326,9 +365,12 @@ export function GameControlPanel() {
                 onClick={() =>
                   void submitAction({ action: "reveal_hint", hintNumber: 2 })
                 }
+                className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
               >
                 <Lightbulb />
-                {turn.hintsUsed >= 2 ? "Hint 2 Shown" : "Hint 2 (50%)"}
+                <span className="truncate">
+                  {turn.hintsUsed >= 2 ? "Hint 2 Shown" : "Hint 2 (50%)"}
+                </span>
               </Button>
             </div>
 
@@ -341,9 +383,13 @@ export function GameControlPanel() {
                 onClick={() =>
                   void submitAction({ action: "judge_turn", result: "correct" })
                 }
-                className="h-14 text-lg font-extrabold"
+                className="h-14 min-w-0 px-3 text-base font-extrabold sm:px-7 sm:text-lg"
               >
-                <Check />
+                {pendingAction === "judge_turn" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Check />
+                )}
                 Correct
               </Button>
 
@@ -357,9 +403,13 @@ export function GameControlPanel() {
                     result: "incorrect",
                   })
                 }
-                className="h-14 text-lg font-extrabold"
+                className="h-14 min-w-0 px-3 text-base font-extrabold sm:px-7 sm:text-lg"
               >
-                <X />
+                {pendingAction === "judge_turn" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <X />
+                )}
                 Incorrect
               </Button>
             </div>
@@ -370,6 +420,7 @@ export function GameControlPanel() {
                   variant="outline"
                   disabled={isSubmitting || isPaused}
                   onClick={() => void submitAction({ action: "skip_word" })}
+                  className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
                 >
                   <FastForward />
                   Skip Word
@@ -380,6 +431,7 @@ export function GameControlPanel() {
                   onClick={() =>
                     void submitAction({ action: "undo_last_action" })
                   }
+                  className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
                 >
                   <RotateCcw />
                   Undo
@@ -390,55 +442,157 @@ export function GameControlPanel() {
         </Card>
       ) : null}
 
-      {/* Turn Judged -> Explicit Reveal Word Gate */}
+      {/* Turn Judged -> Correct: Reveal Gate; Miss/Timeout: Drink Callout + Open Steal / No Steal */}
       {turn && state.phase === "turn_judged" ? (
-        <Card className="border-2 border-tb-mint bg-tb-mint/20">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-xl">
-              Correct! (+{turn.pointsAwarded} pts)
-            </CardTitle>
-            <CardDescription className="font-semibold text-tb-navy/85">
-              Spelling is still hidden on the TV until you click Reveal Word.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Button
-              variant="accent"
-              size="lg"
-              disabled={isSubmitting || isPaused}
-              onClick={() => void submitAction({ action: "reveal_word" })}
-              className="w-full"
-            >
-              <Eye />
-              Reveal Word on TV
-            </Button>
+        turn.answerResult === "correct" ? (
+          <Card className="border-2 border-tb-mint bg-tb-mint/20">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-xl">
+                Correct! (+{turn.pointsAwarded} pts)
+              </CardTitle>
+              <CardDescription className="font-semibold text-tb-navy/85">
+                Spelling is still hidden on the TV until you click Reveal Word.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Button
+                variant="accent"
+                size="lg"
+                disabled={isSubmitting || isPaused}
+                onClick={() => void submitAction({ action: "reveal_word" })}
+                className="w-full"
+              >
+                {pendingAction === "reveal_word" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Eye />
+                )}
+                Reveal Word on TV
+              </Button>
 
-            <Button
-              variant="outline"
-              disabled={isSubmitting || isPaused || !state.canUndo}
-              onClick={() => void submitAction({ action: "undo_last_action" })}
-              className="w-full"
-            >
-              <RotateCcw />
-              Undo Last Judgment
-            </Button>
-          </CardContent>
-        </Card>
+              <Button
+                variant="outline"
+                disabled={isSubmitting || isPaused || !state.canUndo}
+                onClick={() =>
+                  void submitAction({ action: "undo_last_action" })
+                }
+                className="w-full"
+              >
+                <RotateCcw />
+                Undo Last Judgment
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border-2 border-tb-coral bg-tb-coral/10">
+            <CardHeader className="pb-3">
+              <Badge variant="coral" className="w-fit">
+                {turn.answerResult === "timeout" ? "Time's Up" : "Missed Word"}
+              </Badge>
+              <CardTitle className="pt-1 text-xl">
+                {state.currentPlayer?.displayName} missed this word
+              </CardTitle>
+              {state.activeDrinkCallout?.kind === "turn_miss" ? (
+                <div className="mt-2 flex items-center gap-2 rounded-xl border-2 border-tb-navy bg-tb-yellow px-3.5 py-2.5 text-sm font-extrabold text-tb-navy">
+                  <Wine className="size-4 shrink-0 text-tb-coral" />
+                  <span>{state.activeDrinkCallout.headline}</span>
+                </div>
+              ) : null}
+              <CardDescription className="pt-1 font-medium text-tb-navy/80">
+                Let the room react and drink, then open stealing or skip steal.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {state.eligibleStealVolunteers.length > 0 ? (
+                <>
+                  <Button
+                    variant="destructive"
+                    size="lg"
+                    disabled={isSubmitting || isPaused}
+                    onClick={() =>
+                      void submitAction({ action: "open_steal_window" })
+                    }
+                    className="h-14 w-full text-lg font-extrabold"
+                  >
+                    {pendingAction === "open_steal_window" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Zap />
+                    )}
+                    Open Steal
+                  </Button>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Button
+                      variant="outline"
+                      disabled={isSubmitting || isPaused}
+                      onClick={() => void submitAction({ action: "skip_steal" })}
+                      className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
+                    >
+                      <SkipForward />
+                      <span className="truncate">No Steal</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={isSubmitting || isPaused || !state.canUndo}
+                      onClick={() =>
+                        void submitAction({ action: "undo_last_action" })
+                      }
+                      className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
+                    >
+                      <RotateCcw />
+                      <span className="truncate">Undo Miss</span>
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="accent"
+                    size="lg"
+                    disabled={isSubmitting || isPaused}
+                    onClick={() =>
+                      void submitAction({ action: "reveal_word" })
+                    }
+                    className="w-full"
+                  >
+                    {pendingAction === "reveal_word" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Eye />
+                    )}
+                    Reveal Word on TV
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={isSubmitting || isPaused || !state.canUndo}
+                    onClick={() =>
+                      void submitAction({ action: "undo_last_action" })
+                    }
+                    className="w-full"
+                  >
+                    <RotateCcw />
+                    Undo Miss
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )
       ) : null}
 
-      {/* Steal Window */}
+      {/* Steal Window (Untimed Pulsing Red TV Alert Active) */}
       {state.phase === "steal_window" ? (
-        <Card className="border-2 border-tb-orange bg-white">
+        <Card className="border-2 border-[#EF4444] bg-white">
           <CardHeader className="pb-3">
-            <Badge variant="orange" className="w-fit">
+            <Badge variant="coral" className="w-fit animate-pulse">
               <Zap className="size-3.5" />
-              Steal Opportunity (50% Base Points)
+              STEAL OPEN ON TV (Untimed)
             </Badge>
             <CardTitle className="pt-1 text-xl">Select a Volunteer</CardTitle>
             <CardDescription>
-              Pick any active player (excluding{" "}
-              {state.currentPlayer?.displayName}) to attempt the same hidden
-              word.
+              TV stays pulsing red until you select a stealer or tap No One
+              Took It.
             </CardDescription>
           </CardHeader>
 
@@ -467,7 +621,11 @@ export function GameControlPanel() {
               }
               className="w-full"
             >
-              <Timer />
+              {pendingAction === "select_steal_volunteer" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Timer />
+              )}
               Start Steal Timer ({state.settings.steal_timer}s)
             </Button>
 
@@ -476,9 +634,10 @@ export function GameControlPanel() {
                 variant="outline"
                 disabled={isSubmitting || isPaused}
                 onClick={() => void submitAction({ action: "skip_steal" })}
+                className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
               >
                 <SkipForward />
-                No Steal
+                <span className="truncate">No One Took It</span>
               </Button>
               <Button
                 variant="outline"
@@ -486,9 +645,10 @@ export function GameControlPanel() {
                 onClick={() =>
                   void submitAction({ action: "undo_last_action" })
                 }
+                className="min-w-0 px-2.5 text-sm sm:px-5 sm:text-base"
               >
                 <RotateCcw />
-                Undo Miss
+                <span className="truncate">Close Steal</span>
               </Button>
             </div>
           </CardContent>
@@ -502,7 +662,7 @@ export function GameControlPanel() {
             <Badge variant="blue" className="w-fit">
               Steal Attempt Active
             </Badge>
-            <CardTitle className="pt-1 text-2xl">
+            <CardTitle className="break-words pt-1 text-2xl">
               {state.currentSteal?.volunteerPlayerName ?? "Stealer"}
             </CardTitle>
           </CardHeader>
@@ -531,9 +691,13 @@ export function GameControlPanel() {
                     result: "correct",
                   })
                 }
-                className="h-14 text-lg font-extrabold"
+                className="h-14 min-w-0 px-3 text-base font-extrabold sm:px-7 sm:text-lg"
               >
-                <Check />
+                {pendingAction === "judge_steal" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <Check />
+                )}
                 Steal Correct
               </Button>
 
@@ -547,9 +711,13 @@ export function GameControlPanel() {
                     result: "incorrect",
                   })
                 }
-                className="h-14 text-lg font-extrabold"
+                className="h-14 min-w-0 px-3 text-base font-extrabold sm:px-7 sm:text-lg"
               >
-                <X />
+                {pendingAction === "judge_steal" ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  <X />
+                )}
                 Steal Failed
               </Button>
             </div>
@@ -557,7 +725,7 @@ export function GameControlPanel() {
         </Card>
       ) : null}
 
-      {/* Steal Judged -> Reveal Word Gate */}
+      {/* Steal Judged -> Drink Callout / Assign Drink + Reveal Word Gate */}
       {state.phase === "steal_judged" ? (
         <Card className="border-2 border-tb-navy bg-white">
           <CardHeader className="pb-3">
@@ -569,11 +737,94 @@ export function GameControlPanel() {
                   ? "No Steal Attempted"
                   : "Steal Unsuccessful"}
             </CardTitle>
-            <CardDescription>
+            {state.activeDrinkCallout ? (
+              <div className="mt-2 flex items-center gap-2 rounded-xl border-2 border-tb-navy bg-tb-yellow px-3.5 py-2.5 text-sm font-extrabold text-tb-navy">
+                <Wine className="size-4 shrink-0 text-tb-coral" />
+                <span>{state.activeDrinkCallout.headline}</span>
+              </div>
+            ) : null}
+            <CardDescription className="pt-1">
               Reveal the word on the TV before advancing to the next turn.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            {state.currentSteal?.status === "completed" &&
+            state.currentSteal.result === "correct" &&
+            state.tipsyMode.mode !== "off" &&
+            state.tipsyMode.successfulStealAssign > 0 &&
+            !state.currentSteal.drinkAssignedToPlayerId &&
+            !state.currentSteal.drinkAssignmentSkipped ? (
+              <div className="space-y-3 rounded-2xl border-2 border-tb-orange bg-tb-yellow/25 p-3.5">
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-tb-navy">
+                  <Wine className="size-4 text-tb-coral" />
+                  Assign Steal Drink (
+                  {formatDrinkAmount(
+                    state.tipsyMode.successfulStealAssign,
+                    state.tipsyMode.mode,
+                  )}
+                  )
+                </div>
+
+                <select
+                  value={effectiveDrinkTargetId}
+                  onChange={(e) => setSelectedDrinkTargetId(e.target.value)}
+                  className="h-12 w-full rounded-xl border border-border bg-white px-3 text-sm font-bold text-tb-navy"
+                >
+                  {activeDrinkTargets.map((player) => (
+                    <option key={player.id} value={player.id}>
+                      {player.displayName} (
+                      {formatDrinkAmount(
+                        player.drinksAssigned,
+                        state.tipsyMode.mode,
+                      )}
+                      )
+                    </option>
+                  ))}
+                </select>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Button
+                    variant="default"
+                    disabled={isSubmitting || isPaused || !effectiveDrinkTargetId}
+                    onClick={() =>
+                      void submitAction({
+                        action: "assign_steal_drink",
+                        targetPlayerId: effectiveDrinkTargetId,
+                      })
+                    }
+                    className="min-w-0 px-2.5 text-sm sm:px-4 sm:text-base"
+                  >
+                    {pendingAction === "assign_steal_drink" ? (
+                      <Loader2 className="animate-spin" />
+                    ) : (
+                      <Wine />
+                    )}
+                    <span className="truncate">
+                      Assign{" "}
+                      {formatDrinkAmount(
+                        state.tipsyMode.successfulStealAssign,
+                        state.tipsyMode.mode,
+                      )}
+                    </span>
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    disabled={isSubmitting || isPaused}
+                    onClick={() =>
+                      void submitAction({
+                        action: "assign_steal_drink",
+                        targetPlayerId: null,
+                      })
+                    }
+                    className="min-w-0 px-2.5 text-sm sm:px-4 sm:text-base"
+                  >
+                    <span className="truncate">Skip Drink</span>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
             <Button
               variant="accent"
               size="lg"
@@ -581,7 +832,11 @@ export function GameControlPanel() {
               onClick={() => void submitAction({ action: "reveal_word" })}
               className="w-full"
             >
-              <Eye />
+              {pendingAction === "reveal_word" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Eye />
+              )}
               Reveal Word on TV
             </Button>
 
@@ -617,7 +872,11 @@ export function GameControlPanel() {
               }
               className="w-full"
             >
-              <ArrowRight />
+              {pendingAction === "advance_after_turn" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <ArrowRight />
+              )}
               Next Turn / Round Results
             </Button>
           </CardContent>
@@ -645,7 +904,11 @@ export function GameControlPanel() {
               }
               className="w-full"
             >
-              <Sparkles />
+              {pendingAction === "advance_to_next_round" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Sparkles />
+              )}
               {state.currentRound < state.totalRounds
                 ? `Start Round ${state.currentRound + 1}`
                 : "Finish & Check Final Standings"}
@@ -661,7 +924,7 @@ export function GameControlPanel() {
             <Badge variant="yellow" className="w-fit">
               1st Place Tie
             </Badge>
-            <CardTitle className="pt-1 text-2xl text-white">
+            <CardTitle className="break-words pt-1 text-2xl text-white">
               {state.tieBreaker.playerNames.join(" & ")} are tied!
             </CardTitle>
             <CardDescription className="text-white/90">
@@ -681,7 +944,11 @@ export function GameControlPanel() {
               }
               className="w-full"
             >
-              <Zap />
+              {pendingAction === "resolve_tie_breaker" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Zap />
+              )}
               Start Sudden-Death Round
             </Button>
 
@@ -697,7 +964,11 @@ export function GameControlPanel() {
               }
               className="w-full"
             >
-              <Crown />
+              {pendingAction === "resolve_tie_breaker" ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <Crown />
+              )}
               Declare Shared Winner
             </Button>
           </CardContent>

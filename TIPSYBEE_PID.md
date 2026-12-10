@@ -82,13 +82,12 @@ Displays:
 - One-time **"Enable Audio / Ready TV"** button in the lobby (unlocks audio autoplay).
 - Current round.
 - Current player.
-- Non-spoiling word metadata during active turns (difficulty badge, category, concealed long-dash indicator, pronunciation playback indicator, and any revealed hints — never definitions or example sentences).
-- **Revealed spelling** — strictly hidden until the administrator clicks **Reveal**.
-- Countdown timer (scheduled turn, volunteer window, and steal attempt).
+- Non-spoiling word metadata during active turns (difficulty badge, category, concealed long-dash indicator `—`, **definition**, **server-masked example sentence** with target spelling replaced by `______`, pronunciation playback indicator, and any revealed hints).
+- **Revealed spelling** — strictly hidden until the administrator clicks **Reveal** (at which point the spelling and unmasked example sentence appear).
+- Countdown timer (scheduled turn and steal attempt; steal volunteer window is untimed and host-triggered).
 - Compact top-three leaderboard.
-- Game status and phase banner.
-- Steal opportunity and active stealer state.
-- Round results and final results.
+- Game status, Tipsy Mode drink callouts, and pulsing-red untimed **STEAL OPEN!** alert state.
+- Round results and final results (with **"Most Tipsy"** highlight when enabled).
 
 The display must be optimised for a 16:9 television screen and remain readable from across a room.
 
@@ -177,10 +176,11 @@ The administrator creates a game at `/setup` before players begin.
 | :--- | :--- |
 | Number of rounds | 10 (minimum 5, adjustable mid-game within pool limits) |
 | Scheduled turn timer | 45 seconds |
-| Steal volunteer window | 10 seconds |
+| Steal volunteer window | Untimed (manual host-triggered pulsing red alert) |
 | Steal attempt timer | 20 seconds |
 | Difficulty | Mixed (round-matched) |
 | Scoring | Standard |
+| Tipsy Mode | Shots (`Easy: 2`, `Med: 1`, `Hard: ½`, `Failed Steal: 1`, `Steal Assign: 1`; supports Shots, Sips, or Off in `0.5` increments) |
 | Players | Configurable (minimum 2) |
 | Word repetition | Disabled within a game |
 
@@ -210,7 +210,7 @@ The administrator creates a game at `/setup` before players begin.
 
 ### 6.2 Scheduled Player Turn
 1. The TV announces the current player.
-2. The turn starts with the **word spelling hidden** (`is_word_revealed = false`). The TV displays non-spoiling info (difficulty, category, concealed long-dash indicator `—`, pronunciation status) while the admin phone displays the full word, spelling, definition, example sentence (for host read-aloud without counting as a hint), and hints.
+2. The turn starts with the **word spelling hidden** (`is_word_revealed = false`). The TV displays non-spoiling info (difficulty, category, concealed long-dash indicator `—`, **definition**, **server-masked example sentence**, pronunciation status) while the admin phone displays the full word, spelling, definition, unmasked example sentence, and hints.
 3. The TV automatically pronounces the word.
 4. The administrator can replay the pronunciation at any time.
 5. The administrator presses **Start Timer**. The timer must never start automatically before the admin is ready.
@@ -220,17 +220,18 @@ The administrator creates a game at `/setup` before players begin.
 
 ### 6.3 Strict Word Reveal Rule
 - **The spelling of the word must NEVER appear on the TV display until the administrator explicitly clicks the Reveal Word button.**
-- When a scheduled player answers **Correct**, the TV displays the success state while keeping the spelling hidden until the admin clicks **Reveal Word** (allowing the host to pace the reveal cleanly).
-- When a scheduled player answers **Incorrect** or times out, the word remains hidden throughout the volunteer window and steal attempt.
-- Once the steal resolves (or if nobody volunteers), the administrator clicks **Reveal Word** to display the spelling on the TV before advancing to the next turn.
+- Before reveal, `example_sentence` is **strictly masked server-side** (replacing case-insensitive occurrences and common inflections of `spelling` with `______`). Once `is_word_revealed === true`, the unmasked sentence appears alongside the revealed spelling.
+- When a scheduled player answers **Correct** or **Incorrect** / times out, the turn holds in `turn_judged` while keeping the spelling strictly hidden until the host progresses or clicks **Reveal Word**.
+- When a scheduled player misses, the word remains hidden throughout the hold, the untimed pulsing steal alert, and any steal attempt.
+- Once the steal resolves (or if nobody takes it), the administrator clicks **Reveal Word** to display the spelling on the TV before advancing to the next turn.
 - The administrator may also click **Reveal Word** manually at the end of any resolved turn.
 
 ### 6.4 Timer
 - Default scheduled turn duration: 45 seconds.
 - Default steal attempt duration: 20 seconds (configurable).
-- Default steal volunteer window: 10 seconds.
+- Steal volunteer selection (`steal_window`) is **untimed and host-paced** — no 10-second auto-countdown.
 - The administrator can pause and resume any active timer, preserving remaining time on the server.
-- When a turn or steal timer expires, the attempt is automatically treated as incorrect.
+- When a scheduled turn timer expires, the turn transitions to `turn_judged` (`timeout`, assigning any configured Tipsy Mode penalty) and holds for the host. When a steal attempt timer expires, it resolves as `timeout` in `steal_judged`.
 - The server stores `timer_started_at` and `timer_ends_at`; refreshing or reconnecting never resets the timer.
 
 ### 6.5 Hints
@@ -239,18 +240,17 @@ Each word has two progressive hints, revealed manually by the administrator:
 - **Hint 2:** Reduces available scheduled-turn points to 50% of base points.
 - Revealed hints appear on the TV display immediately without revealing the spelling.
 
-### 6.6 Steal Opportunity
+### 6.6 Steal Opportunity & Tipsy Mode
 Because the word remains hidden on the TV when the scheduled player misses, steals use the **exact same word**:
-1. When a scheduled player answers incorrectly or their timer expires, the system opens a **10-second volunteer window**.
-2. The original player is excluded from stealing.
-3. Any other active player may volunteer, including players who have already taken their scheduled turn in the current round.
-4. The administrator selects one volunteer (or clicks **No Steal / Skip Steal** if nobody volunteers before the 10-second window closes).
-5. The selected stealer receives one attempt with the **steal attempt timer** (default 20 seconds). The admin can replay pronunciation if needed.
-6. Any hints already revealed during the original turn remain visible on the TV.
-7. A successful steal awards a flat **50% of the word's base points** (regardless of whether hints were revealed during the original turn).
-8. A failed steal awards 0 points.
-9. Once the steal resolves (or nobody volunteers), the administrator clicks **Reveal Word** to show the spelling on the TV, then advances to the next scheduled player.
-10. The original scheduled turn is complete regardless of the steal outcome.
+1. When a scheduled player answers incorrectly or their timer expires, the turn **holds in `turn_judged`** (assigning the difficulty-based Tipsy Mode drink penalty when enabled — default `2` Easy, `1` Medium, `0.5` Hard — and showing the callout on TV & phone so the room can react and drink).
+2. In `turn_judged`, the host chooses either **Open Steal** (switches TV to a pulsing red/coral **"STEAL OPEN!"** untimed alert in `steal_window`) or **No Steal** (skips stealing cleanly so the host can click **Reveal Word**).
+3. The original player is excluded from stealing.
+4. While pulsing red in `steal_window`, the TV waits indefinitely until the admin selects a volunteer (enters `steal_active` with the configurable `steal_timer`) or taps **No One Took It** (`steal_judged` with `no_volunteer`).
+5. Any hints already revealed during the original turn remain visible on the TV alongside the definition and masked example sentence.
+6. A successful steal awards a flat **50% of the word's base points** (unaffected by prior hints), and when Tipsy Mode is active, lets the stealer pick **any active player in the game** (including the original player or anyone else) to take the configured drink (`1` default, assignable or skippable via `assign_steal_drink`).
+7. A failed steal awards 0 points and assigns the `failedSteal` drink (`1` default) to the volunteer stealer.
+8. Once the steal resolves (and drink assignment is resolved or skipped), the administrator clicks **Reveal Word** to show the spelling on the TV, then advances to the next scheduled player.
+9. Reversing a turn miss, failed steal, or steal drink assignment via bounded **Undo Last Action** also reverses the associated drink total via a compensating `drink_events` `undo_reversal` entry.
 
 ### 6.7 Skip Word
 - The administrator can click **Skip Word** during an active turn (e.g., if a word is mispronounced, broken, or inappropriate).
@@ -396,7 +396,7 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 - `timer_ends_at` (timestamp, nullable)
 - `paused_at` (timestamp, nullable)
 - `remaining_time_seconds` (integer, nullable)
-- `settings` (JSONB: rounds, turn_timer, steal_window, steal_timer, difficulty_mode, scoring_config)
+- `settings` (JSONB: rounds, turn_timer, steal_timer, difficulty_mode, scoring_config, tipsy_mode, speech_rate, voice_uri)
 - `created_at`, `completed_at`
 
 **`players`**
@@ -412,6 +412,7 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 - `playing_order` (integer)
 - `is_active` (boolean, default `true`)
 - `total_score` (integer, default `0`)
+- `drinks_assigned` (`numeric(6,1)`, default `'0.0'`)
 - `created_at`
 
 **`word_packs`**
@@ -465,6 +466,8 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 - `timer_ends_at` (timestamp, nullable)
 - `result` (`correct`, `incorrect`, `timeout`, nullable)
 - `points_awarded` (integer, default `0`)
+- `drink_assigned_to_player_id` (FK -> `game_players.id`, nullable)
+- `drink_assignment_skipped` (boolean, default `false`)
 - `created_at`
 
 **`score_events`**
@@ -474,6 +477,17 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 - `turn_id` (FK -> `turns.id`, nullable)
 - `event_type` (`turn_correct`, `steal_correct`, `manual_adjustment`, `undo_reversal`)
 - `points` (integer, signed)
+- `reason` (text, nullable)
+- `created_at`
+
+**`drink_events`**
+- `id` (UUID, PK)
+- `game_id` (FK -> `games.id`)
+- `player_id` (FK -> `game_players.id`)
+- `turn_id` (FK -> `turns.id`, nullable)
+- `steal_attempt_id` (FK -> `steal_attempts.id`, nullable)
+- `event_type` (`turn_miss`, `steal_failed`, `steal_assigned`, `undo_reversal`)
+- `drinks` (`numeric(6,1)`, signed half-units)
 - `reason` (text, nullable)
 - `created_at`
 
@@ -531,19 +545,19 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 - **Hint 1** and **Hint 2** reveal buttons.
 - Large, one-hand-friendly **Correct** and **Incorrect** buttons.
 - **Reveal Word** button (explicitly triggers word display on the TV).
-- **Steal Management:** Volunteer selector, **Start Steal Timer**, **No Steal**, Steal **Correct / Incorrect**.
+- **Steal Management:** **Open Steal** / **No Steal** hold controls on miss, untimed **No One Took It** abort, Volunteer selector, **Start Steal Timer**, Steal **Correct / Incorrect**, and **Assign Drink** / **Skip Drink** target selector.
 - **Next Turn / Next Round** progression button.
 - **Skip Word** (draws replacement word for current player).
-- **Undo Last Action** (reverses most recent judgment/skip before advancing).
+- **Undo Last Action** (reverses most recent judgment/skip before advancing, including Tipsy Mode drink reversals).
 
 ### Leaderboard
-- All players, scores, rankings, correct/incorrect counts, steal stats, round breakdown, and auditable manual score adjustments.
+- All players, scores, drink totals (when Tipsy Mode enabled), rankings, correct/incorrect counts, steal stats, round breakdown, and auditable manual score adjustments.
 
 ### Word Bank
 - Create/manage reusable packs, CSV upload, paste import, preview, validation, duplicate detection, inline edit, and delete.
 
 ### Game Settings
-- View/edit timer durations, adjust total round count mid-game (minimum `Math.max(5, currentRound)`, validated against remaining unused `game_words`), speech rate, voice selection, mark players inactive/active, pause/resume game, and end game early.
+- View/edit timer durations, Tipsy Mode configuration, adjust total round count mid-game (minimum `Math.max(5, currentRound)`, validated against remaining unused `game_words`), speech rate, voice selection, mark players inactive/active, pause/resume game, and end game early.
 
 ---
 
@@ -552,16 +566,16 @@ Use Neon PostgreSQL with Drizzle ORM, UUID primary keys, foreign keys, indexes, 
 Driven directly by `games.phase` and `turns.is_word_revealed`:
 1. **Welcome / Lobby** (with one-time "Enable Audio" button).
 2. **Player Announcement.**
-3. **Turn Ready** (difficulty/category/concealed long-dash indicator shown, spelling hidden, audio plays).
+3. **Turn Ready** (difficulty/category/concealed long-dash indicator `—`, definition, server-masked example sentence shown, spelling hidden, audio plays).
 4. **Active Countdown** (timer running, spelling hidden).
 5. **Hint Revealed** (Hint 1 / Hint 2 displayed, spelling hidden).
-6. **Turn Judged** (Correct celebration or Incorrect notice; spelling still hidden until Reveal).
-7. **Steal Opportunity** (10-second volunteer countdown, spelling hidden).
+6. **Turn Judged** (Correct celebration or Miss + Tipsy Mode drink callout; spelling still hidden until Reveal).
+7. **Steal Opportunity** (Untimed pulsing red/coral **"STEAL OPEN!"** alert, definition + masked example shown, spelling hidden).
 8. **Steal Attempt** (selected stealer + steal timer, spelling hidden).
-9. **Answer Reveal** (triggered only when admin clicks **Reveal Word**; displays bold oversized spelling only — never definitions or example sentences).
+9. **Answer Reveal** (triggered only when admin clicks **Reveal Word**; displays bold oversized spelling, definition, and unmasked example sentence).
 10. **Round Results** (full round leaderboard).
 11. **Tie-Breaker** (sudden-death indicator if tied after final round).
-12. **Final Results** (podium and winner celebration).
+12. **Final Results** (podium, **"Most Tipsy"** callout when enabled, and winner celebration).
 
 ---
 

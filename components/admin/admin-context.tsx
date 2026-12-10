@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { AlertTriangle, WifiOff, X } from "lucide-react";
+import { AlertTriangle, Loader2, WifiOff, X } from "lucide-react";
 
 import { AdminShell } from "@/components/layout/admin-shell";
 import { Badge } from "@/components/ui/badge";
@@ -57,7 +57,7 @@ export function AdminControllerProvider({
     roomCode: initialState.roomCode,
     initialState,
     initialServerNow,
-    intervalMs: 1500,
+    intervalMs: 1000,
   });
 
   if (polling.sessionExpired) {
@@ -98,7 +98,10 @@ export function AdminControllerProvider({
 
           {polling.isSubmitting ? (
             <div className="flex items-center justify-between rounded-xl border border-tb-blue/30 bg-tb-blue/8 px-3.5 py-2 text-xs font-bold text-tb-blue">
-              <span>Syncing action with server...</span>
+              <span className="flex items-center gap-2">
+                <Loader2 className="size-3.5 shrink-0 animate-spin" />
+                Syncing action with server...
+              </span>
               <span>v{polling.state.stateVersion}</span>
             </div>
           ) : null}

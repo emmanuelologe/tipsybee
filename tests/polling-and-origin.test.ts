@@ -35,6 +35,15 @@ describe("Phase 5 polling backoff, timer expiry guard, and pairing origin resolu
         timerEndsAt: now,
         now,
       }),
+    ).toBe(false);
+
+    expect(
+      needsTimerExpiryResolution({
+        status: "active",
+        phase: "steal_active",
+        timerEndsAt: now,
+        now,
+      }),
     ).toBe(true);
 
     expect(

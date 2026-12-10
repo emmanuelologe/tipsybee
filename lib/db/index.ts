@@ -42,7 +42,23 @@ export function getPool(): Pool {
     );
   }
 
-  cachedPool = new Pool({ connectionString: databaseUrl });
+  cachedPool = new Pool({
+    connectionString: databaseUrl,
+    max: 5,
+    idleTimeoutMillis: 60_000,
+    connectionTimeoutMillis: 20_000,
+  });
+  cachedPool.on("error", () => {
+    // Allow pg/Neon Pool to drop & recreate dead idle connections without crashing Node.
+  });
+  cachedPool.on(
+    "connect",
+    (client: { on: (event: "error", cb: (err: Error) => void) => unknown }) => {
+      client.on("error", () => {
+        // Prevent unexpected WebSocket close on a checked-out/idle client from becoming an uncaught exception.
+      });
+    },
+  );
   return cachedPool;
 }
 

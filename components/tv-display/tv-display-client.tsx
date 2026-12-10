@@ -17,6 +17,7 @@ import {
 } from "@/lib/pronunciation";
 import { CompactLeaderboard } from "./compact-leaderboard";
 import { TvStage } from "./tv-stage";
+import { cn } from "@/lib/utils";
 
 interface TvDisplayClientProps {
   initialState: PublicGameState;
@@ -135,10 +136,22 @@ export function TvDisplayClient({
   }, []);
 
   const showSidebarLeaderboard = ACTIVE_SIDEBAR_PHASES.has(state.phase);
+  const isStealWindowOpen = state.phase === "steal_window";
 
   return (
-    <div className="min-h-screen bg-tb-cream text-tb-navy">
-      <div className="h-2 w-full bg-tb-yellow" aria-hidden="true" />
+    <div
+      className={cn(
+        "min-h-screen bg-tb-cream text-tb-navy transition-shadow duration-300",
+        isStealWindowOpen ? "tb-steal-pulse-screen" : "",
+      )}
+    >
+      <div
+        className={cn(
+          "h-2.5 w-full transition-colors duration-300",
+          isStealWindowOpen ? "animate-pulse bg-[#EF4444]" : "bg-tb-yellow",
+        )}
+        aria-hidden="true"
+      />
 
       <header className="border-b border-border bg-white/90 backdrop-blur-sm">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">

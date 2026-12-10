@@ -273,11 +273,14 @@ describe("Phase 5 synchronisation and reliability", () => {
       .set({ timerEndsAt: pastTime })
       .where(eq(games.id, gameId));
 
-    // TV poll passing stale stateVersion must auto-expire turn_active -> steal_window and NOT return unchanged.
+    // TV poll passing stale stateVersion must auto-expire turn_active -> turn_judged (NOT steal_window) and NOT return unchanged.
     const tvAfterTurnExpiry = await pollTv(roomCode, adminState.stateVersion);
     expect(tvAfterTurnExpiry.body.unchanged).toBe(false);
     if (!tvAfterTurnExpiry.body.unchanged) {
-      expect(tvAfterTurnExpiry.body.state.phase).toBe("steal_window");
+      expect(tvAfterTurnExpiry.body.state.phase).toBe("turn_judged");
+      expect(tvAfterTurnExpiry.body.state.currentTurn?.answerResult).toBe(
+        "timeout",
+      );
       expect(tvAfterTurnExpiry.body.state.currentTurn?.isWordRevealed).toBe(
         false,
       );
@@ -288,24 +291,27 @@ describe("Phase 5 synchronisation and reliability", () => {
       };
     }
 
-    // Simulate steal_window expiring while disconnected; Admin poll resolves to steal_judged.
-    await db
-      .update(games)
-      .set({ timerEndsAt: pastTime })
-      .where(eq(games.id, gameId));
+    // Host opens untimed pulsing steal_window -> verify it NEVER auto-expires on poll.
+    adminState = await runAction(adminState.stateVersion, {
+      action: "open_steal_window",
+    });
+    expect(adminState.phase).toBe("steal_window");
+    expect(adminState.timer.endsAt).toBeNull();
 
-    const adminAfterWindowExpiry = await pollAdmin(
+    const adminStealPoll = await pollAdmin(
       roomCode,
       cookieHeader,
       adminState.stateVersion,
     );
-    expect(adminAfterWindowExpiry.body.unchanged).toBe(false);
-    if (!adminAfterWindowExpiry.body.unchanged) {
-      adminState = adminAfterWindowExpiry.body.state;
-      expect(adminState.phase).toBe("steal_judged");
-      expect(adminState.currentSteal?.status).toBe("no_volunteer");
-      expect(adminState.currentTurn?.isWordRevealed).toBe(false);
-    }
+    expect(adminStealPoll.body.unchanged).toBe(true);
+
+    // Host clicks No One Took It -> steal_judged (no_volunteer).
+    adminState = await runAction(adminState.stateVersion, {
+      action: "skip_steal",
+    });
+    expect(adminState.phase).toBe("steal_judged");
+    expect(adminState.currentSteal?.status).toBe("no_volunteer");
+    expect(adminState.currentTurn?.isWordRevealed).toBe(false);
 
     // Reveal + advance to Turn 2, then test steal_active expiry AND pause/resume consistency.
     adminState = await runAction(adminState.stateVersion, {
@@ -358,10 +364,13 @@ describe("Phase 5 synchronisation and reliability", () => {
       expect(tvResumed.body.state.timer.endsAt).toBe(adminState.timer.endsAt);
     }
 
-    // Judge Turn 2 incorrect -> select volunteer -> expire steal_active while disconnected.
+    // Judge Turn 2 incorrect -> host opens steal_window -> select volunteer -> expire steal_active while disconnected.
     adminState = await runAction(adminState.stateVersion, {
       action: "judge_turn",
       result: "incorrect",
+    });
+    adminState = await runAction(adminState.stateVersion, {
+      action: "open_steal_window",
     });
     const volunteerId = adminState.eligibleStealVolunteers[0].id;
     adminState = await runAction(adminState.stateVersion, {
@@ -475,6 +484,11 @@ describe("Phase 5 synchronisation and reliability", () => {
     state = await stepAndVerifySync(
       state.stateVersion,
       { action: "judge_turn", result: "incorrect" },
+      false,
+    );
+    state = await stepAndVerifySync(
+      state.stateVersion,
+      { action: "open_steal_window" },
       false,
     );
     const stealerId = state.eligibleStealVolunteers[0].id;

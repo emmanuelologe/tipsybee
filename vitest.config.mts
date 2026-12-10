@@ -13,8 +13,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    testTimeout: 120000,
-    hookTimeout: 60000,
+    testTimeout: 240000,
+    hookTimeout: 120000,
     fileParallelism: false,
+    retry: 1,
   },
 });

@@ -1,14 +1,20 @@
-import { Crown, Sparkles, Trophy } from "lucide-react";
+import { Crown, Sparkles, Trophy, Wine } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PlayerLeaderboardEntry } from "@/lib/game-engine/serializer";
+import {
+  formatDrinkAmount,
+  getMostTipsyPlayers,
+  type TipsyModeConfig,
+} from "@/lib/tipsy";
 import { cn } from "@/lib/utils";
 
 interface ResultsPodiumProps {
   leaderboard: readonly PlayerLeaderboardEntry[];
   totalRounds?: number;
   showRoundBreakdown?: boolean;
+  tipsyMode?: TipsyModeConfig;
   className?: string;
 }
 
@@ -16,11 +22,14 @@ export function ResultsPodium({
   leaderboard,
   totalRounds = 0,
   showRoundBreakdown = false,
+  tipsyMode,
   className,
 }: ResultsPodiumProps) {
   const winners = leaderboard.filter((player) => player.rank === 1);
   const topThree = leaderboard.slice(0, 3);
   const isSharedWin = winners.length > 1;
+  const showDrinks = Boolean(tipsyMode && tipsyMode.mode !== "off");
+  const mostTipsy = showDrinks ? getMostTipsyPlayers(leaderboard) : [];
 
   const roundNumbers = Array.from(
     new Set(
@@ -50,7 +59,7 @@ export function ResultsPodium({
               {isSharedWin ? "Shared Champions" : "Spelling Champion"}
             </Badge>
 
-            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-tb-navy sm:text-5xl">
+            <h2 className="mt-3 max-w-full break-words font-display text-3xl font-extrabold tracking-tight text-tb-navy sm:text-5xl">
               {winners.length > 0
                 ? winners.map((w) => w.displayName).join(" & ")
                 : "Game Complete"}
@@ -61,6 +70,17 @@ export function ResultsPodium({
                 Winning Score: {winners[0].totalScore} points
               </p>
             ) : null}
+
+            {mostTipsy.length > 0 && tipsyMode ? (
+              <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-tb-navy bg-tb-coral px-5 py-2.5 text-white shadow-sm">
+                <Wine className="size-5 shrink-0" />
+                <span className="font-display text-base font-extrabold sm:text-lg">
+                  Most Tipsy:{" "}
+                  {mostTipsy.map((p) => p.displayName).join(" & ")} —{" "}
+                  {formatDrinkAmount(mostTipsy[0].drinksAssigned, tipsyMode.mode)}
+                </span>
+              </div>
+            ) : null}
           </div>
 
           {/* Top 3 Podium Cards */}
@@ -70,7 +90,7 @@ export function ResultsPodium({
                 <div
                   key={entry.id}
                   className={cn(
-                    "flex flex-col justify-between rounded-2xl border-2 border-tb-navy bg-white p-5",
+                    "flex min-w-0 flex-col justify-between rounded-2xl border-2 border-tb-navy bg-white p-5",
                     entry.rank === 1 ? "ring-4 ring-tb-blue/25" : "",
                   )}
                 >
@@ -142,6 +162,9 @@ export function ResultsPodium({
                   <th className="pb-3 px-2 text-right">Correct</th>
                   <th className="pb-3 px-2 text-right">Missed</th>
                   <th className="pb-3 px-2 text-right">Steals</th>
+                  {showDrinks ? (
+                    <th className="pb-3 px-2 text-right">Drinks</th>
+                  ) : null}
                   {showRoundBreakdown
                     ? displayRounds.map((round) => (
                         <th key={round} className="pb-3 pl-2 text-right">
@@ -169,8 +192,10 @@ export function ResultsPodium({
                         #{player.rank}
                       </Badge>
                     </td>
-                    <td className="py-3.5 px-2 text-tb-navy">
-                      <span>{player.displayName}</span>
+                    <td className="max-w-[200px] py-3.5 px-2 text-tb-navy sm:max-w-xs">
+                      <span className="inline-block max-w-full truncate align-bottom">
+                        {player.displayName}
+                      </span>
                       {!player.isActive ? (
                         <Badge variant="outline" className="ml-2 text-[10px]">
                           Inactive
@@ -192,6 +217,16 @@ export function ResultsPodium({
                         ? ` / ${player.stealsSucceeded + player.stealsFailed}`
                         : ""}
                     </td>
+                    {showDrinks && tipsyMode ? (
+                      <td className="py-3.5 px-2 text-right font-bold tabular-nums text-tb-coral">
+                        {player.drinksAssigned > 0
+                          ? formatDrinkAmount(
+                              player.drinksAssigned,
+                              tipsyMode.mode,
+                            )
+                          : "0"}
+                      </td>
+                    ) : null}
                     {showRoundBreakdown
                       ? displayRounds.map((round) => (
                           <td

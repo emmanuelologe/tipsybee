@@ -156,6 +156,7 @@ export default async function GameResultsPage({
         <ResultsPodium
           leaderboard={report.leaderboard}
           totalRounds={report.totalRounds}
+          tipsyMode={report.tipsyMode}
           showRoundBreakdown
         />
       </div>

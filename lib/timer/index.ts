@@ -85,7 +85,7 @@ export function resumeTimerWindow(
   return createTimerWindow(remainingSeconds, now);
 }
 
-const TIMED_PHASES = new Set(["turn_active", "steal_window", "steal_active"]);
+const TIMED_PHASES = new Set(["turn_active", "steal_active"]);
 
 /**
  * Returns true when an active timed phase has reached or passed its

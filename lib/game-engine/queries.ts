@@ -13,6 +13,11 @@ import {
   turns,
   type GameStatus,
 } from "@/lib/db/schema";
+import {
+  getMostTipsyPlayers,
+  normalizeTipsyMode,
+  type TipsyModeConfig,
+} from "@/lib/tipsy";
 import { GameEngineError } from "./errors";
 import { resolveExpiredTimerIfNeeded } from "./expiry";
 import { needsTimerExpiryResolution } from "@/lib/timer";
@@ -271,7 +276,9 @@ export interface GameResultsReport {
   status: GameStatus;
   totalRounds: number;
   totalWordsAttempted: number;
+  tipsyMode: TipsyModeConfig;
   winners: PlayerLeaderboardEntry[];
+  mostTipsy: PlayerLeaderboardEntry[];
   leaderboard: PlayerLeaderboardEntry[];
   createdAt: Date;
   completedAt: Date | null;
@@ -282,12 +289,15 @@ export async function getGameResults(
 ): Promise<GameResultsReport> {
   const db = getDb();
   const snapshot = await loadGameSnapshot(db, gameId);
+  const tipsyMode = normalizeTipsyMode(snapshot.game.settings.tipsy_mode);
   const leaderboard = buildLeaderboard(
     snapshot.players,
     snapshot.turns,
     snapshot.steals,
     snapshot.scoreEvents,
   );
+  const mostTipsy =
+    tipsyMode.mode === "off" ? [] : getMostTipsyPlayers(leaderboard);
 
   return {
     gameId: snapshot.game.id,
@@ -297,7 +307,9 @@ export async function getGameResults(
     totalWordsAttempted: snapshot.turns.filter(
       (t) => t.turnStatus === "completed",
     ).length,
+    tipsyMode,
     winners: leaderboard.filter((p) => p.rank === 1),
+    mostTipsy,
     leaderboard,
     createdAt: snapshot.game.createdAt,
     completedAt: snapshot.game.completedAt ?? null,

@@ -25,6 +25,7 @@ import {
   judgeSteal,
   judgeTurn,
   listGameHistory,
+  openStealWindow,
   pauseGame,
   replayPronunciation,
   resolveTieBreaker,
@@ -309,11 +310,17 @@ describe("TipsyBee Neon + Game Engine integration", () => {
     state = await revealHint(state.gameId, state.stateVersion, 2);
     state = await startTurnTimer(state.gameId, state.stateVersion);
 
-    // Incorrect -> opens steal_window, word remains hidden.
+    // Incorrect -> holds in turn_judged with word hidden, then host triggers untimed steal_window.
     state = await judgeTurn(state.gameId, state.stateVersion, "incorrect");
-    expect(state.phase).toBe("steal_window");
+    expect(state.phase).toBe("turn_judged");
     expect(state.currentTurn?.isWordRevealed).toBe(false);
     expect(state.remainingWordsCount).toBe(9);
+    expect(state.players.find((p) => p.id === originalPlayerId)?.drinksAssigned).toBe(0.5);
+
+    state = await openStealWindow(state.gameId, state.stateVersion);
+    expect(state.phase).toBe("steal_window");
+    expect(state.timer.endsAt).toBeNull();
+    expect(state.currentTurn?.isWordRevealed).toBe(false);
 
     // Original player cannot volunteer to steal their own word.
     await expect(

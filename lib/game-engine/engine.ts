@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getDb, type DbTransaction } from "@/lib/db";
 import {
+  drinkEvents,
   gameEvents,
   gamePlayers,
   games,
@@ -34,6 +35,16 @@ import {
   resumeTimerWindow,
 } from "@/lib/timer";
 import {
+  formatDrinkAmount,
+  getFailedStealDrinks,
+  getSuccessfulStealAssignDrinks,
+  getTurnMissDrinks,
+  normalizeTipsyMode,
+  parseDbDrinkDecimal,
+  toDbDrinkDecimal,
+} from "@/lib/tipsy";
+import {
+  assignStealDrinkSchema,
   createGameSchema,
   gameSettingsInputSchema,
   manualScoreAdjustmentSchema,
@@ -101,6 +112,62 @@ async function logGameEvent(
     eventType,
     eventData,
   });
+}
+
+async function reverseDrinkEventsForScope(
+  tx: DbTransaction,
+  gameId: string,
+  scope: { turnId?: string; stealAttemptId?: string },
+  reason: string,
+): Promise<void> {
+  const existing = scope.stealAttemptId
+    ? await tx
+        .select()
+        .from(drinkEvents)
+        .where(eq(drinkEvents.stealAttemptId, scope.stealAttemptId))
+    : scope.turnId
+      ? await tx
+          .select()
+          .from(drinkEvents)
+          .where(eq(drinkEvents.turnId, scope.turnId))
+      : [];
+
+  if (existing.length === 0) {
+    return;
+  }
+
+  const netByPlayer = new Map<string, number>();
+  for (const row of existing) {
+    const val = parseDbDrinkDecimal(row.drinks);
+    netByPlayer.set(row.playerId, (netByPlayer.get(row.playerId) ?? 0) + val);
+  }
+
+  for (const [playerId, net] of netByPlayer.entries()) {
+    const roundedNet = Math.round(net * 2) / 2;
+    if (roundedNet <= 0) {
+      continue;
+    }
+
+    const absDb = toDbDrinkDecimal(roundedNet);
+    const negDb = toDbDrinkDecimal(-roundedNet);
+
+    await tx
+      .update(gamePlayers)
+      .set({
+        drinksAssigned: sql`GREATEST(0, ${gamePlayers.drinksAssigned} - ${absDb}::numeric(6,1))`,
+      })
+      .where(eq(gamePlayers.id, playerId));
+
+    await tx.insert(drinkEvents).values({
+      gameId,
+      playerId,
+      turnId: scope.turnId ?? existing[0]?.turnId ?? null,
+      stealAttemptId: scope.stealAttemptId ?? null,
+      eventType: "undo_reversal",
+      drinks: negDb,
+      reason,
+    });
+  }
 }
 
 async function pickAvailableGameWord(
@@ -742,7 +809,8 @@ export async function judgeTurn(
         pointsAwarded: points,
       });
     } else {
-      // Incorrect or timeout: keep word hidden and check for eligible stealers.
+      // Incorrect or timeout: keep word hidden, assign Tipsy Mode drink penalty if enabled,
+      // and hold in turn_judged so host controls when/if Open Steal triggers.
       await tx
         .update(turns)
         .set({
@@ -753,59 +821,154 @@ export async function judgeTurn(
         })
         .where(eq(turns.id, turn.id));
 
-      const otherActivePlayers = await tx
-        .select({ id: gamePlayers.id })
-        .from(gamePlayers)
-        .where(
-          and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.isActive, true)),
-        );
+      const tipsyMode = normalizeTipsyMode(game.settings.tipsy_mode);
+      const missDrinks = getTurnMissDrinks(word.difficulty, tipsyMode);
 
-      const hasStealers = otherActivePlayers.some(
-        (p) => p.id !== turn.playerId,
-      );
+      if (missDrinks > 0) {
+        const dbAmount = toDbDrinkDecimal(missDrinks);
+        await tx
+          .update(gamePlayers)
+          .set({
+            drinksAssigned: sql`${gamePlayers.drinksAssigned} + ${dbAmount}::numeric(6,1)`,
+          })
+          .where(eq(gamePlayers.id, turn.playerId));
 
-      if (hasStealers) {
-        const window = createTimerWindow(game.settings.steal_window, now);
-
-        await tx.insert(stealAttempts).values({
+        await tx.insert(drinkEvents).values({
           gameId,
-          originalTurnId: turn.id,
-          status: "window_open",
-          timerStartedAt: window.timerStartedAt,
-          timerEndsAt: window.timerEndsAt,
-          pointsAwarded: 0,
+          playerId: turn.playerId,
+          turnId: turn.id,
+          eventType: "turn_miss",
+          drinks: dbAmount,
+          reason: `Round ${turn.roundNumber} ${result} (${word.difficulty} — ${formatDrinkAmount(missDrinks, tipsyMode.mode)})`,
         });
-
-        await tx
-          .update(games)
-          .set({
-            phase: "steal_window",
-            timerStartedAt: window.timerStartedAt,
-            timerEndsAt: window.timerEndsAt,
-            remainingTimeSeconds: null,
-            stateVersion: game.stateVersion + 1,
-          })
-          .where(eq(games.id, gameId));
-      } else {
-        await tx
-          .update(games)
-          .set({
-            phase: "steal_judged",
-            timerStartedAt: null,
-            timerEndsAt: null,
-            remainingTimeSeconds: null,
-            stateVersion: game.stateVersion + 1,
-          })
-          .where(eq(games.id, gameId));
       }
+
+      await tx
+        .update(games)
+        .set({
+          phase: "turn_judged",
+          timerStartedAt: null,
+          timerEndsAt: null,
+          remainingTimeSeconds: null,
+          stateVersion: game.stateVersion + 1,
+        })
+        .where(eq(games.id, gameId));
 
       await logGameEvent(tx, gameId, "turn_judged", {
         turnId: turn.id,
         result,
         pointsAwarded: 0,
-        stealWindowOpened: hasStealers,
+        drinksAssigned: missDrinks,
       });
     }
+
+    const snapshot = await loadGameSnapshot(tx, gameId);
+    return serializeAdminGameState(snapshot, now);
+  });
+}
+
+export async function openStealWindow(
+  gameId: string,
+  expectedStateVersion: number,
+  now: Date = new Date(),
+): Promise<AdminGameState> {
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const game = await lockGameAndCheckVersion(
+      tx,
+      gameId,
+      expectedStateVersion,
+    );
+
+    if (game.phase !== "turn_judged" || !game.currentTurnId) {
+      throw new GameEngineError(
+        "INVALID_PHASE",
+        "Steal window can only be opened after judging a missed turn.",
+        409,
+      );
+    }
+
+    const [turn] = await tx
+      .select()
+      .from(turns)
+      .where(eq(turns.id, game.currentTurnId))
+      .limit(1);
+
+    if (
+      !turn ||
+      (turn.answerResult !== "incorrect" && turn.answerResult !== "timeout")
+    ) {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        "Steal window can only open after an incorrect or timed-out turn.",
+        409,
+      );
+    }
+
+    const activePlayers = await tx
+      .select({ id: gamePlayers.id })
+      .from(gamePlayers)
+      .where(
+        and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.isActive, true)),
+      );
+
+    const hasStealers = activePlayers.some((p) => p.id !== turn.playerId);
+    if (!hasStealers) {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        "No other active players are available to steal.",
+        409,
+      );
+    }
+
+    const [existingSteal] = await tx
+      .select()
+      .from(stealAttempts)
+      .where(eq(stealAttempts.originalTurnId, turn.id))
+      .limit(1);
+
+    if (existingSteal) {
+      await tx
+        .update(stealAttempts)
+        .set({
+          volunteerPlayerId: null,
+          status: "window_open",
+          result: null,
+          pointsAwarded: 0,
+          timerStartedAt: null,
+          timerEndsAt: null,
+          drinkAssignedToPlayerId: null,
+          drinkAssignmentSkipped: false,
+        })
+        .where(eq(stealAttempts.id, existingSteal.id));
+    } else {
+      await tx.insert(stealAttempts).values({
+        gameId,
+        originalTurnId: turn.id,
+        status: "window_open",
+        timerStartedAt: null,
+        timerEndsAt: null,
+        pointsAwarded: 0,
+        drinkAssignedToPlayerId: null,
+        drinkAssignmentSkipped: false,
+      });
+    }
+
+    await tx
+      .update(games)
+      .set({
+        phase: "steal_window",
+        timerStartedAt: null,
+        timerEndsAt: null,
+        remainingTimeSeconds: null,
+        stateVersion: game.stateVersion + 1,
+      })
+      .where(eq(games.id, gameId));
+
+    await logGameEvent(tx, gameId, "steal_window_opened", {
+      turnId: turn.id,
+      untimed: true,
+    });
 
     const snapshot = await loadGameSnapshot(tx, gameId);
     return serializeAdminGameState(snapshot, now);
@@ -916,22 +1079,70 @@ export async function skipSteal(
       expectedStateVersion,
     );
 
-    if (game.phase !== "steal_window" || !game.currentTurnId) {
+    if (
+      (game.phase !== "steal_window" && game.phase !== "turn_judged") ||
+      !game.currentTurnId
+    ) {
       throw new GameEngineError(
         "INVALID_PHASE",
-        "Can only skip steal during steal_window.",
+        "Can only skip steal during turn_judged or steal_window.",
         409,
       );
     }
 
-    await tx
-      .update(stealAttempts)
-      .set({
-        status: "no_volunteer",
-        timerStartedAt: null,
-        timerEndsAt: null,
-      })
-      .where(eq(stealAttempts.originalTurnId, game.currentTurnId));
+    if (game.phase === "turn_judged") {
+      const [turn] = await tx
+        .select()
+        .from(turns)
+        .where(eq(turns.id, game.currentTurnId))
+        .limit(1);
+
+      if (
+        !turn ||
+        (turn.answerResult !== "incorrect" && turn.answerResult !== "timeout")
+      ) {
+        throw new GameEngineError(
+          "INVALID_OPERATION",
+          "Can only skip steal after an incorrect or timed-out turn.",
+          409,
+        );
+      }
+
+      const [existing] = await tx
+        .select({ id: stealAttempts.id })
+        .from(stealAttempts)
+        .where(eq(stealAttempts.originalTurnId, turn.id))
+        .limit(1);
+
+      if (existing) {
+        await tx
+          .update(stealAttempts)
+          .set({
+            status: "no_volunteer",
+            timerStartedAt: null,
+            timerEndsAt: null,
+          })
+          .where(eq(stealAttempts.id, existing.id));
+      } else {
+        await tx.insert(stealAttempts).values({
+          gameId,
+          originalTurnId: turn.id,
+          status: "no_volunteer",
+          timerStartedAt: null,
+          timerEndsAt: null,
+          pointsAwarded: 0,
+        });
+      }
+    } else {
+      await tx
+        .update(stealAttempts)
+        .set({
+          status: "no_volunteer",
+          timerStartedAt: null,
+          timerEndsAt: null,
+        })
+        .where(eq(stealAttempts.originalTurnId, game.currentTurnId));
+    }
 
     await tx
       .update(games)
@@ -946,6 +1157,7 @@ export async function skipSteal(
 
     await logGameEvent(tx, gameId, "steal_skipped", {
       turnId: game.currentTurnId,
+      fromPhase: game.phase,
     });
 
     const snapshot = await loadGameSnapshot(tx, gameId);
@@ -1009,6 +1221,9 @@ export async function judgeSteal(
       result === "correct"
         ? calculateStealPoints(word.difficulty, game.settings.scoring_config)
         : 0;
+    const tipsyMode = normalizeTipsyMode(game.settings.tipsy_mode);
+    const failedStealDrinks =
+      result !== "correct" ? getFailedStealDrinks(tipsyMode) : 0;
 
     // Strict Hidden-Word Gate: word remains hidden until explicit revealWord.
     await tx
@@ -1019,6 +1234,8 @@ export async function judgeSteal(
         pointsAwarded: points,
         timerStartedAt: null,
         timerEndsAt: null,
+        drinkAssignedToPlayerId: null,
+        drinkAssignmentSkipped: false,
       })
       .where(eq(stealAttempts.id, steal.id));
 
@@ -1040,6 +1257,26 @@ export async function judgeSteal(
       });
     }
 
+    if (failedStealDrinks > 0) {
+      const dbAmount = toDbDrinkDecimal(failedStealDrinks);
+      await tx
+        .update(gamePlayers)
+        .set({
+          drinksAssigned: sql`${gamePlayers.drinksAssigned} + ${dbAmount}::numeric(6,1)`,
+        })
+        .where(eq(gamePlayers.id, steal.volunteerPlayerId));
+
+      await tx.insert(drinkEvents).values({
+        gameId,
+        playerId: steal.volunteerPlayerId,
+        turnId: turn.id,
+        stealAttemptId: steal.id,
+        eventType: "steal_failed",
+        drinks: dbAmount,
+        reason: `Failed steal (${formatDrinkAmount(failedStealDrinks, tipsyMode.mode)})`,
+      });
+    }
+
     await tx
       .update(games)
       .set({
@@ -1057,7 +1294,149 @@ export async function judgeSteal(
       volunteerPlayerId: steal.volunteerPlayerId,
       result,
       pointsAwarded: points,
+      drinksAssigned: failedStealDrinks,
     });
+
+    const snapshot = await loadGameSnapshot(tx, gameId);
+    return serializeAdminGameState(snapshot, now);
+  });
+}
+
+export async function assignStealDrink(
+  gameId: string,
+  expectedStateVersion: number,
+  targetPlayerId: string | null,
+  now: Date = new Date(),
+): Promise<AdminGameState> {
+  const parsed = assignStealDrinkSchema.safeParse({ targetPlayerId });
+  if (!parsed.success) {
+    throw new GameEngineError(
+      "INVALID_OPERATION",
+      parsed.error.issues[0]?.message ?? "Invalid drink target payload.",
+      400,
+    );
+  }
+
+  const db = getDb();
+  return db.transaction(async (tx) => {
+    const game = await lockGameAndCheckVersion(
+      tx,
+      gameId,
+      expectedStateVersion,
+    );
+
+    if (game.phase !== "steal_judged" || !game.currentTurnId) {
+      throw new GameEngineError(
+        "INVALID_PHASE",
+        "Steal drink assignment can only happen in steal_judged.",
+        409,
+      );
+    }
+
+    const [steal] = await tx
+      .select()
+      .from(stealAttempts)
+      .where(eq(stealAttempts.originalTurnId, game.currentTurnId))
+      .limit(1);
+
+    if (
+      !steal ||
+      steal.status !== "completed" ||
+      steal.result !== "correct"
+    ) {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        "Drink assignment is only available after a successful steal.",
+        409,
+      );
+    }
+
+    if (steal.drinkAssignedToPlayerId || steal.drinkAssignmentSkipped) {
+      throw new GameEngineError(
+        "INVALID_OPERATION",
+        "Steal drink assignment has already been resolved for this turn.",
+        409,
+      );
+    }
+
+    const tipsyMode = normalizeTipsyMode(game.settings.tipsy_mode);
+    const assignAmount = getSuccessfulStealAssignDrinks(tipsyMode);
+
+    if (parsed.data.targetPlayerId === null) {
+      await tx
+        .update(stealAttempts)
+        .set({ drinkAssignmentSkipped: true })
+        .where(eq(stealAttempts.id, steal.id));
+
+      await tx
+        .update(games)
+        .set({ stateVersion: game.stateVersion + 1 })
+        .where(eq(games.id, gameId));
+
+      await logGameEvent(tx, gameId, "steal_drink_skipped", {
+        turnId: game.currentTurnId,
+        stealId: steal.id,
+      });
+    } else {
+      const [targetPlayer] = await tx
+        .select()
+        .from(gamePlayers)
+        .where(
+          and(
+            eq(gamePlayers.id, parsed.data.targetPlayerId),
+            eq(gamePlayers.gameId, gameId),
+          ),
+        )
+        .limit(1);
+
+      if (!targetPlayer || !targetPlayer.isActive) {
+        throw new GameEngineError(
+          "INVALID_OPERATION",
+          "Drink target must be an active player in this game.",
+          400,
+        );
+      }
+
+      if (assignAmount > 0) {
+        const dbAmount = toDbDrinkDecimal(assignAmount);
+        await tx
+          .update(gamePlayers)
+          .set({
+            drinksAssigned: sql`${gamePlayers.drinksAssigned} + ${dbAmount}::numeric(6,1)`,
+          })
+          .where(eq(gamePlayers.id, targetPlayer.id));
+
+        await tx.insert(drinkEvents).values({
+          gameId,
+          playerId: targetPlayer.id,
+          turnId: game.currentTurnId,
+          stealAttemptId: steal.id,
+          eventType: "steal_assigned",
+          drinks: dbAmount,
+          reason: `Steal drink assigned (${formatDrinkAmount(assignAmount, tipsyMode.mode)})`,
+        });
+      }
+
+      await tx
+        .update(stealAttempts)
+        .set({
+          drinkAssignedToPlayerId: targetPlayer.id,
+          drinkAssignmentSkipped: false,
+        })
+        .where(eq(stealAttempts.id, steal.id));
+
+      await tx
+        .update(games)
+        .set({ stateVersion: game.stateVersion + 1 })
+        .where(eq(games.id, gameId));
+
+      await logGameEvent(tx, gameId, "steal_drink_assigned", {
+        turnId: game.currentTurnId,
+        stealId: steal.id,
+        targetPlayerId: targetPlayer.id,
+        drinksAssigned: assignAmount,
+      });
+    }
 
     const snapshot = await loadGameSnapshot(tx, gameId);
     return serializeAdminGameState(snapshot, now);
@@ -1085,6 +1464,34 @@ export async function revealWord(
         "Word can only be revealed after the turn or steal has been resolved.",
         409,
       );
+    }
+
+    if (game.phase === "turn_judged") {
+      const [turn] = await tx
+        .select()
+        .from(turns)
+        .where(eq(turns.id, game.currentTurnId))
+        .limit(1);
+
+      if (
+        turn &&
+        (turn.answerResult === "incorrect" || turn.answerResult === "timeout")
+      ) {
+        const activePlayers = await tx
+          .select({ id: gamePlayers.id })
+          .from(gamePlayers)
+          .where(
+            and(eq(gamePlayers.gameId, gameId), eq(gamePlayers.isActive, true)),
+          );
+        const hasStealers = activePlayers.some((p) => p.id !== turn.playerId);
+        if (hasStealers) {
+          throw new GameEngineError(
+            "INVALID_PHASE",
+            "Choose Open Steal or No Steal before revealing the word.",
+            409,
+          );
+        }
+      }
     }
 
     await tx
@@ -1270,6 +1677,13 @@ export async function undoLastAction(
         });
       }
 
+      await reverseDrinkEventsForScope(
+        tx,
+        gameId,
+        { turnId: turn.id },
+        `Undo turn judgment (Round ${turn.roundNumber})`,
+      );
+
       await tx
         .update(turns)
         .set({
@@ -1298,19 +1712,9 @@ export async function undoLastAction(
         .where(eq(stealAttempts.originalTurnId, turn.id));
 
       await tx
-        .update(turns)
-        .set({
-          turnStatus: "active",
-          answerResult: null,
-          endedAt: null,
-          pointsAwarded: 0,
-        })
-        .where(eq(turns.id, turn.id));
-
-      await tx
         .update(games)
         .set({
-          phase: "turn_ready",
+          phase: "turn_judged",
           timerStartedAt: null,
           timerEndsAt: null,
           remainingTimeSeconds: null,
@@ -1318,7 +1722,9 @@ export async function undoLastAction(
         })
         .where(eq(games.id, gameId));
 
-      await logGameEvent(tx, gameId, "undo_turn_judgment", { turnId: turn.id });
+      await logGameEvent(tx, gameId, "undo_open_steal_window", {
+        turnId: turn.id,
+      });
     } else if (game.phase === "steal_judged") {
       const [steal] = await tx
         .select()
@@ -1327,6 +1733,13 @@ export async function undoLastAction(
         .limit(1);
 
       if (!steal) {
+        await reverseDrinkEventsForScope(
+          tx,
+          gameId,
+          { turnId: turn.id },
+          `Undo turn judgment (Round ${turn.roundNumber})`,
+        );
+
         // No eligible stealers existed; revert original turn judgment.
         await tx
           .update(turns)
@@ -1349,23 +1762,16 @@ export async function undoLastAction(
           })
           .where(eq(games.id, gameId));
       } else if (steal.status === "no_volunteer") {
-        const window = createTimerWindow(game.settings.steal_window, now);
-
         await tx
-          .update(stealAttempts)
-          .set({
-            status: "window_open",
-            timerStartedAt: window.timerStartedAt,
-            timerEndsAt: window.timerEndsAt,
-          })
+          .delete(stealAttempts)
           .where(eq(stealAttempts.id, steal.id));
 
         await tx
           .update(games)
           .set({
-            phase: "steal_window",
-            timerStartedAt: window.timerStartedAt,
-            timerEndsAt: window.timerEndsAt,
+            phase: "turn_judged",
+            timerStartedAt: null,
+            timerEndsAt: null,
             remainingTimeSeconds: null,
             stateVersion: game.stateVersion + 1,
           })
@@ -1389,6 +1795,13 @@ export async function undoLastAction(
           });
         }
 
+        await reverseDrinkEventsForScope(
+          tx,
+          gameId,
+          { stealAttemptId: steal.id },
+          `Undo steal judgment (Round ${turn.roundNumber})`,
+        );
+
         const window = createTimerWindow(game.settings.steal_timer, now);
 
         await tx
@@ -1397,6 +1810,8 @@ export async function undoLastAction(
             status: "active",
             result: null,
             pointsAwarded: 0,
+            drinkAssignedToPlayerId: null,
+            drinkAssignmentSkipped: false,
             timerStartedAt: window.timerStartedAt,
             timerEndsAt: window.timerEndsAt,
           })
@@ -1575,18 +1990,13 @@ export async function resumeGame(
 
     if (
       game.remainingTimeSeconds !== null &&
-      (game.phase === "turn_active" ||
-        game.phase === "steal_window" ||
-        game.phase === "steal_active")
+      (game.phase === "turn_active" || game.phase === "steal_active")
     ) {
       const window = resumeTimerWindow(game.remainingTimeSeconds, now);
       timerStartedAt = window.timerStartedAt;
       timerEndsAt = window.timerEndsAt;
 
-      if (
-        (game.phase === "steal_window" || game.phase === "steal_active") &&
-        game.currentTurnId
-      ) {
+      if (game.phase === "steal_active" && game.currentTurnId) {
         await tx
           .update(stealAttempts)
           .set({

@@ -36,6 +36,11 @@ import {
 } from "@/components/word-bank/word-bank-manager";
 import type { DifficultyMode } from "@/lib/db/schema";
 import { validateWordPoolSize } from "@/lib/imports/parser";
+import {
+  DEFAULT_TIPSY_MODE,
+  toHalfUnit,
+  type TipsyModeType,
+} from "@/lib/tipsy";
 import { cn } from "@/lib/utils";
 
 interface SetupWizardProps {
@@ -63,13 +68,30 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
   const [players, setPlayers] = useState<string[]>(["Player 1", "Player 2"]);
   const [rounds, setRounds] = useState<number>(10);
   const [turnTimer, setTurnTimer] = useState<number>(45);
-  const [stealWindow, setStealWindow] = useState<number>(10);
   const [stealTimer, setStealTimer] = useState<number>(20);
   const [difficultyMode, setDifficultyMode] =
     useState<DifficultyMode>("mixed");
   const [easyPts, setEasyPts] = useState<number>(10);
   const [mediumPts, setMediumPts] = useState<number>(20);
   const [hardPts, setHardPts] = useState<number>(30);
+  const [tipsyMode, setTipsyMode] = useState<TipsyModeType>(
+    DEFAULT_TIPSY_MODE.mode,
+  );
+  const [easyMissDrinks, setEasyMissDrinks] = useState<number>(
+    DEFAULT_TIPSY_MODE.easyMiss,
+  );
+  const [mediumMissDrinks, setMediumMissDrinks] = useState<number>(
+    DEFAULT_TIPSY_MODE.mediumMiss,
+  );
+  const [hardMissDrinks, setHardMissDrinks] = useState<number>(
+    DEFAULT_TIPSY_MODE.hardMiss,
+  );
+  const [failedStealDrinks, setFailedStealDrinks] = useState<number>(
+    DEFAULT_TIPSY_MODE.failedSteal,
+  );
+  const [stealAssignDrinks, setStealAssignDrinks] = useState<number>(
+    DEFAULT_TIPSY_MODE.successfulStealAssign,
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [claimingHere, setClaimingHere] = useState(false);
@@ -154,13 +176,20 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
           settings: {
             rounds,
             turn_timer: turnTimer,
-            steal_window: stealWindow,
             steal_timer: stealTimer,
             difficulty_mode: difficultyMode,
             scoring_config: {
               easy: easyPts,
               medium: mediumPts,
               hard: hardPts,
+            },
+            tipsy_mode: {
+              mode: tipsyMode,
+              easyMiss: toHalfUnit(easyMissDrinks),
+              mediumMiss: toHalfUnit(mediumMissDrinks),
+              hardMiss: toHalfUnit(hardMissDrinks),
+              failedSteal: toHalfUnit(failedStealDrinks),
+              successfulStealAssign: toHalfUnit(stealAssignDrinks),
             },
           },
         }),
@@ -549,20 +578,6 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
               </label>
 
               <label className="space-y-1.5 text-sm font-bold text-tb-navy">
-                <span>Steal Volunteer Window (sec)</span>
-                <input
-                  type="number"
-                  min={3}
-                  max={60}
-                  value={stealWindow}
-                  onChange={(e) =>
-                    setStealWindow(Number(e.target.value) || 10)
-                  }
-                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy"
-                />
-              </label>
-
-              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
                 <span>Steal Attempt Timer (sec)</span>
                 <input
                   type="number"
@@ -573,6 +588,13 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
                   className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy"
                 />
               </label>
+
+              <div className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Steal Window</span>
+                <div className="flex h-12 items-center rounded-xl border border-border bg-tb-cream/40 px-3.5 text-xs font-semibold text-muted-foreground">
+                  Manual Host-Triggered (Untimed Pulsing Alert)
+                </div>
+              </div>
 
               <label className="space-y-1.5 text-sm font-bold text-tb-navy">
                 <span>Difficulty Mode</span>
@@ -624,6 +646,112 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
                   />
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* Tipsy Mode Drinking Penalties */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-xl">Tipsy Mode</CardTitle>
+              <CardDescription>
+                Assign automatic drink penalties on misses and let successful
+                stealers dish out drinks (0.5 half-units supported).
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Unit Mode</span>
+                <select
+                  value={tipsyMode}
+                  onChange={(e) => setTipsyMode(e.target.value as TipsyModeType)}
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-sm font-bold text-tb-navy"
+                >
+                  <option value="shots">Shots (Half-Shot Ready)</option>
+                  <option value="sips">Sips</option>
+                  <option value="off">Off (Score Only)</option>
+                </select>
+              </label>
+
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Easy Miss</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  disabled={tipsyMode === "off"}
+                  value={easyMissDrinks}
+                  onChange={(e) =>
+                    setEasyMissDrinks(toHalfUnit(Number(e.target.value) || 0))
+                  }
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy disabled:opacity-50"
+                />
+              </label>
+
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Medium Miss</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  disabled={tipsyMode === "off"}
+                  value={mediumMissDrinks}
+                  onChange={(e) =>
+                    setMediumMissDrinks(toHalfUnit(Number(e.target.value) || 0))
+                  }
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy disabled:opacity-50"
+                />
+              </label>
+
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Hard Miss</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  disabled={tipsyMode === "off"}
+                  value={hardMissDrinks}
+                  onChange={(e) =>
+                    setHardMissDrinks(toHalfUnit(Number(e.target.value) || 0))
+                  }
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy disabled:opacity-50"
+                />
+              </label>
+
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Failed Steal</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  disabled={tipsyMode === "off"}
+                  value={failedStealDrinks}
+                  onChange={(e) =>
+                    setFailedStealDrinks(toHalfUnit(Number(e.target.value) || 0))
+                  }
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy disabled:opacity-50"
+                />
+              </label>
+
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+                <span>Successful Steal Assign</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  step={0.5}
+                  disabled={tipsyMode === "off"}
+                  value={stealAssignDrinks}
+                  onChange={(e) =>
+                    setStealAssignDrinks(toHalfUnit(Number(e.target.value) || 0))
+                  }
+                  className="h-12 w-full rounded-xl border border-border bg-tb-cream/60 px-3.5 text-base font-bold text-tb-navy disabled:opacity-50"
+                />
+              </label>
             </CardContent>
           </Card>
 
