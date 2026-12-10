@@ -18,9 +18,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "TipsyBee — Multiplayer Party Spelling Game",
+  title: "TipsyBee — Party Spelling & Drinking Game",
   description:
-    "A colourful two-screen multiplayer spelling party game with a shared TV display and private mobile admin controller.",
+    "A lively two-screen party spelling and drinking game for your TV and phone. Spell it right, or take a sip.",
 };
 
 export default function RootLayout({

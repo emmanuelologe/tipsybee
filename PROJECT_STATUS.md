@@ -18,6 +18,8 @@
 | **Post-Testing Polish** | TV Cleanup, Home Logo, Mid-Game Rounds, Audio Upgrade | **Complete (Verified)** | Made top logo clickable to `/`, enforced 5-round minimum + mid-game `update_rounds` bounds, upgraded pronunciation to dictionary MP3 first with smart TTS fallback (`0.9` rate). |
 | **Phase 6** | Testing and Polish | **Complete (Verified)** | Expanded Vitest suite including full 10-round live Neon lifecycle run, `shared_winner` tie-breaker, `/api/pronunciation`, Word Bank `401` gating, TV & 375px mobile admin polish, and release docs. |
 | **Gameplay Polish Update** | TV Definitions/Masked Examples, Tipsy Mode, Manual Steals | **Complete (Verified)** | Restored `definition` & server-masked `exampleSentence` on TV; added Tipsy Mode (`shots`/`sips`/`off`, `0.5` increments, `drink_events` migration, `assign_steal_drink`, undo rollbacks, `Most Tipsy` callout); replaced 10s steal countdown with untimed pulsing-red **STEAL OPEN!** workflow. |
+| **UI Polish Pass** | Setup Grid & Unified TV Word Card | **Complete (Verified)** | Removed the `"Steal Window"` card from `/setup` Game Rules & Timers and balanced the grid (`sm:grid-cols-6`); consolidated the TV Word Card with a single fixed-width Deep Navy bar (`bg-tb-navy`), integrated Definition & Masked Example Sentence inside the same card container, and moved `"Timer will start when the host is ready."` below the pronunciation audio indicator. |
+| **Landing & Branding Polish** | Party Copy, Tipsy Rules Card & App Icons | **Complete (Verified)** | Polished `app/page.tsx` and `PublicShell` with party-game copy, removed Phase 1 / Design System artifacts, added the Tipsy Mode Rules card beside Scoring Rules, and created `app/icon.svg` + `app/apple-icon.tsx` (`180x180`). |
 
 ---
 
@@ -25,7 +27,7 @@
 
 - [x] **TV Definition & Server-Masked Example Sentences (`lib/game-engine/masking.ts`, `lib/game-engine/serializer.ts`, `components/tv-display/tv-stage.tsx`):**
   - Restored `definition` and `exampleSentence` in `PublicTurnState` and TV rendering across active turn, miss, steal, and reveal states.
-  - Strictly server-masked occurrences and common English inflections of `spelling` inside `exampleSentence` with `______` while `isWordRevealed === false`, unmasking only after explicit `revealWord` while keeping the concealed dash `—` on the hidden word card.
+  - Strictly server-masked occurrences and common English inflections of `spelling` inside `exampleSentence` with `______` while `isWordRevealed === false`, unmasking only after explicit `revealWord`, while keeping a single fixed-width Deep Navy bar (`bg-tb-navy`) inside the unified Word Card container alongside Definition & Example Sentence (and `"Timer will start when the host is ready."` positioned below the pronunciation indicator).
 - [x] **Tipsy Mode & Half-Unit Tracking (`lib/tipsy/index.ts`, `lib/db/schema.ts`, `drizzle/0001_ambiguous_inertia.sql`, `lib/game-engine/engine.ts`):**
   - Added PostgreSQL `numeric(6,1)` `game_players.drinks_assigned`, `steal_attempts.drink_assigned_to_player_id` / `drink_assignment_skipped`, and auditable `drink_events` (`turn_miss`, `steal_failed`, `steal_assigned`, `undo_reversal`) applied to Neon via `npm run db:migrate`.
   - Configurable `tipsy_mode` in `/setup` and `/admin/[code]/settings` (`shots`, `sips`, `off`; defaults `easyMiss: 2`, `mediumMiss: 1`, `hardMiss: 0.5`, `failedSteal: 1`, `successfulStealAssign: 1`), cleanly formatted (`½ Shot`, `1 Shot`, `1½ Shots`, `2 Shots`).
@@ -44,7 +46,7 @@
 | TypeScript | `npm run typecheck` (`tsc --noEmit`) | **Passed** (exit 0) |
 | ESLint | `npm run lint` (`eslint .`) | **Passed** (exit 0, 0 errors/warnings) |
 | Neon Schema Migration | `npm run db:migrate` | **Passed** (`0001_ambiguous_inertia.sql` applied cleanly) |
-| Automated Tests | `npm test` (`vitest run`) | **Passed** — **13 test files, 44 tests passed** (including `tests/tipsy-and-steal-polish.test.tsx`, `tests/phase6-e2e-v1.test.tsx`, and all Neon integration & DOM suites) |
+| Automated Tests | `npm test` (`vitest run`) | **Passed** — **14 test files, 45 tests passed** (including `tests/landing-page.test.tsx`, `tests/tipsy-and-steal-polish.test.tsx`, `tests/phase6-e2e-v1.test.tsx`, and all Neon integration & DOM suites) |
 | Production Build | `npm run build` (`next build`) | **Passed** (exit 0) |
 
 ---

@@ -108,7 +108,21 @@ function DrinkCalloutBanner({
   );
 }
 
-function DefinitionAndExampleBlock({
+function HiddenWordBar() {
+  return (
+    <div
+      className="mx-auto mt-5 flex justify-center"
+      aria-label="Word hidden"
+    >
+      <span
+        className="block h-3 w-[45%] min-w-[160px] max-w-[340px] rounded-full bg-tb-navy"
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
+
+function DefinitionAndExampleSection({
   definition,
   exampleSentence,
 }: {
@@ -116,7 +130,7 @@ function DefinitionAndExampleBlock({
   exampleSentence: string | null;
 }) {
   return (
-    <div className="space-y-3 rounded-2xl border border-border bg-tb-cream/85 p-5 text-left">
+    <div className="mt-6 space-y-3 border-t border-border/80 pt-5 text-left">
       <div>
         <p className="text-xs font-extrabold uppercase tracking-wider text-tb-blue">
           Definition
@@ -127,7 +141,7 @@ function DefinitionAndExampleBlock({
       </div>
 
       {exampleSentence ? (
-        <div className="border-t border-border/80 pt-3">
+        <div className="border-t border-border/60 pt-3">
           <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
             Example Sentence
           </p>
@@ -182,38 +196,28 @@ function HiddenWordMetadataCard({
           <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
             Current Word
           </p>
-          <div
-            className="mx-auto mt-3 flex flex-col items-center gap-2.5"
-            aria-label="Word hidden"
-          >
-            <span className="font-display text-5xl font-extrabold leading-none tracking-widest text-tb-navy sm:text-6xl">
-              —
-            </span>
-            <span
-              className="h-2 w-40 rounded-full bg-tb-navy/20 sm:w-56"
-              aria-hidden="true"
-            />
-          </div>
+          <HiddenWordBar />
+          <DefinitionAndExampleSection
+            definition={turn.definition}
+            exampleSentence={turn.exampleSentence}
+          />
+        </div>
+
+        <RevealedHintsPanel turn={turn} />
+
+        <div className="space-y-2.5 text-center">
+          <AudioWave
+            isSpeaking={isSpeaking}
+            audioUnlocked={audioUnlocked}
+            ttsAvailable={ttsAvailable}
+            pronunciationCount={turn.pronunciationCount}
+          />
           {subtitle ? (
-            <p className="mt-4 text-sm font-semibold text-muted-foreground">
+            <p className="text-sm font-semibold text-muted-foreground">
               {subtitle}
             </p>
           ) : null}
         </div>
-
-        <DefinitionAndExampleBlock
-          definition={turn.definition}
-          exampleSentence={turn.exampleSentence}
-        />
-
-        <RevealedHintsPanel turn={turn} />
-
-        <AudioWave
-          isSpeaking={isSpeaking}
-          audioUnlocked={audioUnlocked}
-          ttsAvailable={ttsAvailable}
-          pronunciationCount={turn.pronunciationCount}
-        />
       </CardContent>
     </Card>
   );
@@ -461,11 +465,17 @@ export function TvStage({
         </Card>
 
         <Card className="border-2 border-tb-navy/20 bg-white">
-          <CardContent className="p-5">
-            <DefinitionAndExampleBlock
-              definition={state.currentTurn.definition}
-              exampleSentence={state.currentTurn.exampleSentence}
-            />
+          <CardContent className="p-6">
+            <div className="rounded-2xl border border-border bg-tb-cream px-6 py-7 text-center">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
+                Current Word
+              </p>
+              <HiddenWordBar />
+              <DefinitionAndExampleSection
+                definition={state.currentTurn.definition}
+                exampleSentence={state.currentTurn.exampleSentence}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -609,11 +619,17 @@ export function TvStage({
         </Card>
 
         <Card className="border-2 border-tb-navy/20 bg-white">
-          <CardContent className="p-5">
-            <DefinitionAndExampleBlock
-              definition={state.currentTurn.definition}
-              exampleSentence={state.currentTurn.exampleSentence}
-            />
+          <CardContent className="p-6">
+            <div className="rounded-2xl border border-border bg-tb-cream px-6 py-7 text-center">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
+                Current Word
+              </p>
+              <HiddenWordBar />
+              <DefinitionAndExampleSection
+                definition={state.currentTurn.definition}
+                exampleSentence={state.currentTurn.exampleSentence}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -652,8 +668,8 @@ export function TvStage({
             </span>
           </div>
 
-          <CardContent className="space-y-6 p-8 text-center sm:p-12">
-            <div>
+          <CardContent className="p-8 text-center sm:p-10">
+            <div className="rounded-2xl border border-border bg-tb-cream/70 px-6 py-8 sm:px-10 sm:py-10">
               <p className="text-xs font-extrabold uppercase tracking-widest text-tb-blue">
                 Correct Spelling
               </p>
@@ -661,12 +677,12 @@ export function TvStage({
               <h1 className="word-reveal-display mt-2 break-words">
                 {state.currentTurn.spelling}
               </h1>
-            </div>
 
-            <DefinitionAndExampleBlock
-              definition={state.currentTurn.definition}
-              exampleSentence={state.currentTurn.exampleSentence}
-            />
+              <DefinitionAndExampleSection
+                definition={state.currentTurn.definition}
+                exampleSentence={state.currentTurn.exampleSentence}
+              />
+            </div>
           </CardContent>
         </Card>
       </div>

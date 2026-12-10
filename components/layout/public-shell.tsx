@@ -17,7 +17,7 @@ interface PublicShellProps {
  */
 export function PublicShell({
   children,
-  headerBadge = "Phase 1 • Foundation",
+  headerBadge = "Game Night Edition",
   className,
 }: PublicShellProps) {
   return (
@@ -33,9 +33,11 @@ export function PublicShell({
           >
             <TipsyBeeLogo size="md" showTagline />
           </Link>
-          <Badge variant="yellow" className="shrink-0">
-            {headerBadge}
-          </Badge>
+          {headerBadge ? (
+            <Badge variant="yellow" className="shrink-0">
+              {headerBadge}
+            </Badge>
+          ) : null}
         </div>
       </header>
 

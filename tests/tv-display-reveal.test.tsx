@@ -228,11 +228,30 @@ describe("TV display hidden-word DOM safety & 12 display states", () => {
       />,
     );
     expect(hintHtml).toContain("Starts with X");
-    expect(hintHtml).toContain("—");
+    expect(hintHtml).toContain("aria-label=\"Word hidden\"");
+    expect(hintHtml).toContain("bg-tb-navy");
+    expect(hintHtml).not.toContain("bg-tb-navy/20");
+    expect(hintHtml).not.toContain(">—<");
     expect(hintHtml).toContain("Definition");
     expect(hintHtml).toContain("wooden percussion instrument");
     expect(hintHtml).toContain("Maya played the ______ solo.");
     expect(hintHtml).toContain("Pronouncing word...");
+
+    const readyHtml = renderToStaticMarkup(
+      <TvStage
+        state={makePublicState({
+          phase: "turn_ready",
+          isWordRevealed: false,
+        })}
+        audioUnlocked
+        ttsAvailable
+        isSpeaking={false}
+      />,
+    );
+    expect(readyHtml).toContain("Timer will start when the host is ready.");
+    expect(readyHtml.indexOf("Timer will start when the host is ready.")).toBeGreaterThan(
+      readyHtml.indexOf("Pronunciation ready"),
+    );
 
     const stealWindowHtml = renderToStaticMarkup(
       <TvStage

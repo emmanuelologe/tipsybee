@@ -552,8 +552,8 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
               <CardTitle className="text-xl">Game Rules &amp; Timers</CardTitle>
             </CardHeader>
 
-            <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+            <CardContent className="grid gap-4 sm:grid-cols-6">
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy sm:col-span-2">
                 <span>Rounds (min 5)</span>
                 <input
                   type="number"
@@ -565,7 +565,7 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
                 />
               </label>
 
-              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy sm:col-span-2">
                 <span>Turn Timer (sec)</span>
                 <input
                   type="number"
@@ -577,7 +577,7 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
                 />
               </label>
 
-              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy sm:col-span-2">
                 <span>Steal Attempt Timer (sec)</span>
                 <input
                   type="number"
@@ -589,14 +589,7 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
                 />
               </label>
 
-              <div className="space-y-1.5 text-sm font-bold text-tb-navy">
-                <span>Steal Window</span>
-                <div className="flex h-12 items-center rounded-xl border border-border bg-tb-cream/40 px-3.5 text-xs font-semibold text-muted-foreground">
-                  Manual Host-Triggered (Untimed Pulsing Alert)
-                </div>
-              </div>
-
-              <label className="space-y-1.5 text-sm font-bold text-tb-navy">
+              <label className="space-y-1.5 text-sm font-bold text-tb-navy sm:col-span-3">
                 <span>Difficulty Mode</span>
                 <select
                   value={difficultyMode}
@@ -612,7 +605,7 @@ export function SetupWizard({ initialPacks }: SetupWizardProps) {
                 </select>
               </label>
 
-              <div className="space-y-1.5 text-sm font-bold text-tb-navy">
+              <div className="space-y-1.5 text-sm font-bold text-tb-navy sm:col-span-3">
                 <span>Base Points (E / M / H)</span>
                 <div className="grid grid-cols-3 gap-2">
                   <input

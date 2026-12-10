@@ -793,7 +793,7 @@ describe("Phase 6 v1.0 release end-to-end verification", () => {
     expect(hiddenHtml).not.toContain(ultraLongWord);
     expect(hiddenHtml).not.toContain("soo-per-cal-i-frag-il-is-tic");
     expect(hiddenHtml).toContain("aria-label=\"Word hidden\"");
-    expect(hiddenHtml).toContain("—");
+    expect(hiddenHtml).toContain("bg-tb-navy");
     expect(hiddenHtml).toContain("truncate");
 
     const revealedHtml = renderToStaticMarkup(

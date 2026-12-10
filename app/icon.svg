@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect
+    x="3"
+    y="3"
+    width="58"
+    height="58"
+    rx="16"
+    fill="#FFD43B"
+    stroke="#172554"
+    stroke-width="4.5"
+  />
+  <!-- Wings -->
+  <ellipse
+    cx="23"
+    cy="20.5"
+    rx="8.5"
+    ry="6"
+    transform="rotate(-24 23 20.5)"
+    fill="#FFFFFF"
+    stroke="#172554"
+    stroke-width="3.5"
+  />
+  <ellipse
+    cx="41"
+    cy="20.5"
+    rx="8.5"
+    ry="6"
+    transform="rotate(24 41 20.5)"
+    fill="#FFFFFF"
+    stroke="#172554"
+    stroke-width="3.5"
+  />
+  <!-- Stinger -->
+  <path
+    d="M17.5 36.5H11"
+    stroke="#FF8736"
+    stroke-width="4"
+    stroke-linecap="round"
+  />
+  <!-- Body -->
+  <ellipse
+    cx="33"
+    cy="36.5"
+    rx="15"
+    ry="12.5"
+    fill="#FFD43B"
+    stroke="#172554"
+    stroke-width="3.75"
+  />
+  <!-- Stripes -->
+  <path
+    d="M22.5 32.5H43.5"
+    stroke="#172554"
+    stroke-width="4.25"
+    stroke-linecap="round"
+  />
+  <path
+    d="M21 40.5H45"
+    stroke="#172554"
+    stroke-width="4.25"
+    stroke-linecap="round"
+  />
+  <!-- Eye -->
+  <circle cx="40.5" cy="32.5" r="2.6" fill="#3478F6" />
+</svg>
