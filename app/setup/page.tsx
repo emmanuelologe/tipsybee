@@ -15,7 +15,7 @@ export default async function SetupPage() {
         <HostPinGate
           mode="host"
           title="Host Passcode Required"
-          subtitle="Enter HOST_PIN to create a TipsyBee game or manage reusable word packs."
+          subtitle="Enter HOST PIN to create a TipsyBee game or manage reusable word packs."
         />
       </PublicShell>
     );

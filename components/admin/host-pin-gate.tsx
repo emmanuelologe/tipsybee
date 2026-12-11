@@ -88,7 +88,7 @@ export function HostPinGate({
               htmlFor="host-pin-input"
               className="block text-sm font-bold text-tb-navy"
             >
-              HOST_PIN Passcode
+              HOST PIN Passcode
             </label>
             <input
               id="host-pin-input"
@@ -96,7 +96,7 @@ export function HostPinGate({
               autoComplete="current-password"
               value={pin}
               onChange={(e) => setPin(e.target.value)}
-              placeholder="Enter HOST_PIN"
+              placeholder="Enter HOST PIN"
               className="h-12 w-full rounded-xl border-2 border-border bg-tb-cream/60 px-4 text-base font-semibold text-tb-navy outline-none focus:border-tb-blue"
               required
             />
