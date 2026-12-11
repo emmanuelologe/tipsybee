@@ -61,14 +61,14 @@ const TIPSY_RULES_PREVIEW = [
 
 export default function WelcomePage() {
   return (
-    <PublicShell headerBadge="Game Night Edition">
+    <PublicShell headerBadge="The Outsidaz Edition">
       <div className="space-y-12">
         {/* Hero Banner */}
         <section className="relative overflow-hidden rounded-3xl border-2 border-tb-navy bg-tb-yellow p-6 sm:p-10 tb-card-shadow">
           <div className="grid items-center gap-8 lg:grid-cols-[1.2fr_0.8fr]">
             <div className="space-y-5">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="default">Party Spelling Game</Badge>
+                <Badge variant="default">Game Night Edition</Badge>
                 <Badge variant="outline">Shared TV + Mobile Host</Badge>
               </div>
 
